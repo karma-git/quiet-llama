@@ -1,0 +1,74 @@
+repositories:
+  - name: istio
+    url: https://istio-release.storage.googleapis.com/charts
+  - name: headlamp
+    url: https://kubernetes-sigs.github.io/headlamp/
+
+# Gateway API CRD не поставляются helm-чартом — ставим kubectl-ом (как в
+# официальном istio.io гайде), один раз перед синком любых релизов, чтобы
+# istiod увидел CRD и сам создал GatewayClass "istio".
+hooks:
+  - events: ["prepare"]
+    showlogs: true
+    command: bash
+    args:
+      - -c
+      - |
+        kubectl get crd gateways.gateway.networking.k8s.io >/dev/null 2>&1 || \
+          kubectl kustomize "github.com/kubernetes-sigs/gateway-api/config/crd?ref=v1.3.0" | kubectl apply -f -
+
+releases:
+  # Голые объекты без своего чарта (Namespace/ServiceAccount/ClusterRoleBinding)
+  # рендерятся через extraDeploy чарта karma-git/helm-extra.
+  - name: bare-objects
+    namespace: default
+    chart: oci://registry-1.docker.io/karmawow/extra
+    version: 0.1.1
+    values:
+      - values/bare-objects.yaml
+
+  - name: istio-base
+    namespace: istio-system
+    chart: istio/base
+    wait: true
+    needs:
+      - default/bare-objects
+
+  - name: istiod
+    namespace: istio-system
+    chart: istio/istiod
+    wait: true
+    needs:
+      - istio-system/istio-base
+
+  - name: headlamp
+    namespace: headlamp
+    chart: headlamp/headlamp
+    needs:
+      - default/bare-objects
+    values:
+      - values/headlamp.yaml
+
+  # Gateway + HTTPRoute (Kubernetes Gateway API) вместо ручного
+  # `helm install istio-ingressgateway istio/gateway`: istiod по наличию
+  # Gateway с gatewayClassName=istio сам поднимает Deployment+Service.
+  - name: dashboard-gateway
+    namespace: default
+    chart: oci://registry-1.docker.io/karmawow/extra
+    version: 0.1.1
+    values:
+      - values/gateway.yaml
+    needs:
+      - default/bare-objects
+      - istio-system/istiod
+      - headlamp/headlamp
+    hooks:
+      - events: ["postsync"]
+        showlogs: true
+        command: bash
+        args:
+          - -c
+          - |
+            echo ""
+            echo "Headlamp доступен через Istio Gateway (Gateway API), без proxy/port-forward и без логина:"
+            echo "  http://localhost:9080/"

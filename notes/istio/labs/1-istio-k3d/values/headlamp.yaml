@@ -1,0 +1,8 @@
+# UNSAFE, только для локального одноразового k3d-лаба: аутентифицирует
+# каждого пользователя UI как собственный ServiceAccount пода (у чарта он по
+# умолчанию смотрит в cluster-admin через serviceAccount.create +
+# clusterRoleBinding.create/clusterRoleName). Экран логина с вставкой токена
+# пропускается — заходим сразу. Ни в коем случае не включать там, где к
+# инстансу есть доступ у кого-то кроме тебя.
+config:
+  unsafeUseServiceAccountToken: true

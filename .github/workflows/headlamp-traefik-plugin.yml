@@ -1,0 +1,28 @@
+name: headlamp-traefik-plugin CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    defaults:
+      run:
+        working-directory: headlamp/traefik
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: headlamp/traefik/package-lock.json
+      - run: npm ci
+      - run: npm run tsc
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

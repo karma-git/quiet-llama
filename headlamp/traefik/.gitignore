@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.eslintcache
+*.tgz
+.DS_Store
+*.tar.gz

@@ -1,0 +1,13 @@
+extraDeploy:
+  - apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: istio-system
+  - apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: headlamp
+  - apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: istio-ingress

@@ -3,7 +3,13 @@ name: headlamp-node-overview CI
 on:
   push:
     branches: [main]
+    paths:
+      - 'headlamp/node-overview/**'
+      - '.github/workflows/headlamp-node-overview.yml'
   pull_request:
+    paths:
+      - 'headlamp/node-overview/**'
+      - '.github/workflows/headlamp-node-overview.yml'
 
 permissions:
   contents: read

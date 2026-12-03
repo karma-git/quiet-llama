@@ -3,9 +3,25 @@ name: Documentation
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'notes/istio/**', 'headlamp/node-overview/README.md', 'headlamp/traefik/README.md', 'charts/extra/README.md', '.github/workflows/pages.yml']
+    paths:
+      - 'site/**'
+      - 'notes/istio/README.md'
+      - 'notes/istio/notes/*.md'
+      - 'notes/istio/labs/1-istio-k3d/README.md'
+      - 'headlamp/node-overview/README.md'
+      - 'headlamp/traefik/README.md'
+      - 'charts/extra/README.md'
+      - '.github/workflows/pages.yml'
   pull_request:
-    paths: ['site/**', 'notes/istio/**', 'headlamp/node-overview/README.md', 'headlamp/traefik/README.md', 'charts/extra/README.md', '.github/workflows/pages.yml']
+    paths:
+      - 'site/**'
+      - 'notes/istio/README.md'
+      - 'notes/istio/notes/*.md'
+      - 'notes/istio/labs/1-istio-k3d/README.md'
+      - 'headlamp/node-overview/README.md'
+      - 'headlamp/traefik/README.md'
+      - 'charts/extra/README.md'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:

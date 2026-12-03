@@ -3,7 +3,13 @@ name: headlamp-traefik-plugin CI
 on:
   push:
     branches: [main]
+    paths:
+      - 'headlamp/traefik/**'
+      - '.github/workflows/headlamp-traefik-plugin.yml'
   pull_request:
+    paths:
+      - 'headlamp/traefik/**'
+      - '.github/workflows/headlamp-traefik-plugin.yml'
 
 permissions:
   contents: read

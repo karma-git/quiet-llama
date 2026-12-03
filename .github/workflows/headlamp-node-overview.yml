@@ -1,0 +1,34 @@
+name: headlamp-node-overview CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    defaults:
+      run:
+        working-directory: headlamp/node-overview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: headlamp/node-overview/package-lock.json
+      - run: npm ci
+      - name: Expose npm workspace dependencies to Headlamp CLI
+        run: |
+          if [ ! -d packages/headlamp-node-overview/node_modules ]; then
+            ln -s ../../node_modules packages/headlamp-node-overview/node_modules
+          fi
+      - run: npm test
+      - run: npm run plugin:tsc
+      - run: npm run plugin:lint
+      - run: npm run plugin:build
+      - run: npm run build

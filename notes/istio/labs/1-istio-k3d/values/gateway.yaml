@@ -1,0 +1,33 @@
+extraDeploy:
+  # gatewayClassName: istio — istiod сам разворачивает Deployment+Service
+  # (LoadBalancer) под этот Gateway, отдельный `helm install istio/gateway`
+  # для этого больше не нужен.
+  - apiVersion: gateway.networking.k8s.io/v1
+    kind: Gateway
+    metadata:
+      name: gateway
+      namespace: istio-ingress
+      annotations:
+        networking.istio.io/service-type: LoadBalancer
+    spec:
+      gatewayClassName: istio
+      listeners:
+        - name: http
+          port: 80
+          protocol: HTTP
+          allowedRoutes:
+            namespaces:
+              from: All
+  - apiVersion: gateway.networking.k8s.io/v1
+    kind: HTTPRoute
+    metadata:
+      name: headlamp
+      namespace: headlamp
+    spec:
+      parentRefs:
+        - name: gateway
+          namespace: istio-ingress
+      rules:
+        - backendRefs:
+            - name: headlamp
+              port: 80

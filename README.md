@@ -1,0 +1,9 @@
+# Common
+
+Заметки, лабораторные работы и плагины для Kubernetes.
+
+- [Istio](notes/istio/README.md) — конспект и [лаба на k3d](notes/istio/labs/1-istio-k3d/README.md).
+- [Headlamp Node Overview](headlamp/node-overview/README.md) — карта нод и подов, метрики ресурсов и фильтры.
+- [Headlamp Traefik](headlamp/traefik/README.md) — обзор трафика и маршрутов Traefik.
+
+У каждого плагина свои зависимости и команды сборки. Готовые пакеты публикуются в исходных репозиториях, на которые ведут инструкции по установке.

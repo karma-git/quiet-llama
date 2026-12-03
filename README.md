@@ -1,6 +1,8 @@
-# Common
+# Quiet Llama
 
 Заметки, лабораторные работы и плагины для Kubernetes.
+
+[Общая документация](https://karma-git.github.io/quiet-llama/) · [Локальная сборка](site/README.md)
 
 - [Istio](notes/istio/README.md) — конспект и [лаба на k3d](notes/istio/labs/1-istio-k3d/README.md).
 - [Headlamp Node Overview](headlamp/node-overview/README.md) — карта нод и подов, метрики ресурсов и фильтры.

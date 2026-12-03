@@ -1,0 +1,18 @@
+apiVersion: v2
+name: extra
+description: A helm chart with extraDeploy tpl from bitnami
+
+type: application
+
+version: 0.1.0
+appVersion: 0.1.0
+keywords:
+  - helm
+  - tpl
+
+home: https://github.com/karma-git/quiet-llama/tree/main/charts/extra
+
+maintainers:
+  - name: Andrew Horbach
+    email: andreyhorbach@gmail.com
+    url: https://andrewhorbach.com/

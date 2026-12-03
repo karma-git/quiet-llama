@@ -7,7 +7,7 @@
 Голые k8s-объекты без собственного чарта (`Namespace`, `ServiceAccount`,
 `ClusterRoleBinding`, а также `Gateway`/`HTTPRoute` из Kubernetes Gateway API)
 разворачиваются через `extraDeploy` чарта
-[karma-git/helm-extra](https://github.com/karma-git/helm-extra)
+[Helm Extra](../../../../charts/extra/README.md)
 (`oci://registry-1.docker.io/karmawow/extra`) — см.
 [values/bare-objects.yaml](values/bare-objects.yaml) и
 [values/gateway.yaml](values/gateway.yaml).

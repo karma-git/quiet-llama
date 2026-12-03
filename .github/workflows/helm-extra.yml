@@ -1,0 +1,26 @@
+name: Helm Extra CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'charts/extra/**'
+      - '.github/workflows/helm-extra.yml'
+  pull_request:
+    paths:
+      - 'charts/extra/**'
+      - '.github/workflows/helm-extra.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.0
+      - run: helm lint ./charts/extra
+      - run: helm package ./charts/extra --destination "$RUNNER_TEMP"

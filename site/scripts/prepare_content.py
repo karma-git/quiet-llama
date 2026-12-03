@@ -14,6 +14,7 @@ ISTIO = REPO / "notes/istio"
 LANDING_PAGES = (Path("index.md"), Path("headlamp/index.md"))
 GITHUB = "https://github.com/karma-git/quiet-llama/blob/main/"
 PAGES = {
+    REPO / "charts/extra/README.md": Path("helm-extra.md"),
     ISTIO / "README.md": Path("istio/index.md"),
     ISTIO / "labs/1-istio-k3d/README.md": Path("istio/k3d.md"),
     REPO / "headlamp/node-overview/README.md": Path("headlamp/node-overview.md"),

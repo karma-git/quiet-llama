@@ -17,6 +17,6 @@ node quartz/bootstrap-cli.mjs build --directory ../.content --output ../public -
 
 Open <http://localhost:8000/quiet-llama/>. The build stages Markdown in `.content/`, checks out the pinned Quartz version in `.quartz/`, and writes to `public/`.
 
-Edit the original Markdown under `notes/istio/` and in the two plugin directories. The build includes the numbered Istio chapters, the k3d lab guide, and both plugin READMEs. Links to files such as Helm values and licenses point to GitHub. To add another section, update `scripts/prepare_content.py` and `content/index.md`.
+Edit the original Markdown under `notes/istio/`, in the two plugin directories, or in `charts/extra/README.md`. The build includes the numbered Istio chapters, the k3d lab guide, both plugin READMEs, and the Helm Extra guide. Links to files such as Helm values and licenses point to GitHub. To add another section, update `scripts/prepare_content.py` and `content/index.md`.
 
 GitHub Actions verifies the docs in pull requests and publishes from `main` to <https://karma-git.github.io/quiet-llama/>. GitHub Pages must use GitHub Actions as its source.

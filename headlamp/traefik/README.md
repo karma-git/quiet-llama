@@ -1,7 +1,7 @@
 # headlamp-traefik-plugin
 
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/headlamp-traefik-plugin)](https://artifacthub.io/packages/search?repo=headlamp-traefik-plugin)
-[![CI](https://github.com/karma-git/headlamp-traefik-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/karma-git/headlamp-traefik-plugin/actions/workflows/ci.yml)
+[![CI](https://github.com/karma-git/quiet-llama/actions/workflows/headlamp-traefik-plugin.yml/badge.svg)](https://github.com/karma-git/quiet-llama/actions/workflows/headlamp-traefik-plugin.yml)
 
 A [Headlamp](https://headlamp.dev) plugin for [Traefik](https://traefik.io) running in Kubernetes with the `kubernetes-crd` provider.
 
@@ -61,7 +61,7 @@ Headlamp Desktop loads every context from `KUBECONFIG`; with hundreds of context
 
 ## Releasing
 
-Releases and Artifact Hub packages are published from the [upstream repository](https://github.com/karma-git/headlamp-traefik-plugin). Build and package the plugin locally using the development commands above.
+See the [monorepo release guide](../../RELEASING.md) for new releases. The old repository retains previously published downloads.
 
 ## License
 

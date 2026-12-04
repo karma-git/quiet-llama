@@ -1,0 +1,32 @@
+name: Publish Helm Extra
+
+on:
+  push:
+    tags:
+      - 'helm-extra-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.0
+      - name: Verify and package
+        run: |
+          version="${GITHUB_REF_NAME#helm-extra-v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(helm show chart ./charts/extra | awk '$1 == "version:" {print $2}')" = "$version"
+          helm lint ./charts/extra
+          helm package ./charts/extra --destination "$RUNNER_TEMP"
+          echo "ARCHIVE=$RUNNER_TEMP/extra-$version.tgz" >> "$GITHUB_ENV"
+      - name: Publish to Docker Hub
+        env:
+          DOCKERHUB_AT: ${{ secrets.DOCKERHUB_AT }}
+        run: |
+          printf '%s' "$DOCKERHUB_AT" | helm registry login registry-1.docker.io -u karmawow --password-stdin
+          helm push "$ARCHIVE" oci://registry-1.docker.io/karmawow

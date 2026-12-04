@@ -1,0 +1,69 @@
+name: Publish Headlamp plugin
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: startsWith(github.event.release.tag_name, 'headlamp-node-overview-v') || startsWith(github.event.release.tag_name, 'headlamp-traefik-plugin-v')
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Resolve plugin and version
+        id: plugin
+        run: |
+          case "$TAG" in
+            headlamp-node-overview-v*) dir=headlamp/node-overview ;;
+            headlamp-traefik-plugin-v*) dir=headlamp/traefik ;;
+            *) exit 1 ;;
+          esac
+          version="${TAG##*-v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          {
+            echo "dir=$dir"
+            echo "name=${TAG%-v*}"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ steps.plugin.outputs.dir }}/package-lock.json
+      - name: Verify, build and package
+        working-directory: ${{ steps.plugin.outputs.dir }}
+        env:
+          CI: 'true'
+          NAME: ${{ steps.plugin.outputs.name }}
+          VERSION: ${{ steps.plugin.outputs.version }}
+        run: |
+          npm ci
+          package_dir=.
+          prefix=
+          if [[ "$NAME" == headlamp-node-overview ]]; then
+            package_dir=packages/headlamp-node-overview
+            prefix=plugin:
+            if [[ ! -d "$package_dir/node_modules" ]]; then
+              ln -s ../../node_modules "$package_dir/node_modules"
+            fi
+          fi
+          test "$(node -p "require('./$package_dir/package.json').version")" = "$VERSION"
+          npm test
+          npm run "${prefix}tsc"
+          npm run "${prefix}lint"
+          npm run "${prefix}build"
+          npm run "${prefix}package"
+          archive="$package_dir/$NAME-$VERSION.tar.gz"
+          sha256sum "$archive"
+          echo "ARCHIVE=$PWD/$archive" >> "$GITHUB_ENV"
+      - name: Upload archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$ARCHIVE"

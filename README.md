@@ -2,6 +2,10 @@
 
 Заметки, лабораторные работы, плагины и чарты для Kubernetes.
 
+![Node Overview: карта подов, группировка нод по зонам и фильтр ns:payments](headlamp/node-overview/demo.gif)
+
+Node Overview в standalone-режиме на демонстрационных данных. [Попробовать на своём кластере](headlamp/node-overview/README.md#standalone-app).
+
 [Общая документация](https://karma-git.github.io/quiet-llama/) · [Локальная сборка](site/README.md)
 
 - [Istio](notes/istio/README.md) — конспект и [лаба на k3d](notes/istio/labs/1-istio-k3d/README.md).
@@ -9,4 +13,4 @@
 - [Headlamp Traefik](headlamp/traefik/README.md) — обзор трафика и маршрутов Traefik.
 - [Helm Extra](charts/extra/README.md) — чарт для Kubernetes-манифестов из `extraDeploy`.
 
-У каждого плагина свои зависимости и команды сборки. Готовые пакеты публикуются в исходных репозиториях, на которые ведут инструкции по установке.
+У каждого плагина свои зависимости и команды сборки. Изменения в компоненты вносятся здесь; порядок публикации и переключения со старых репозиториев описан в [инструкции по релизам](RELEASING.md).

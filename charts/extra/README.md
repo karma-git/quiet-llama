@@ -21,4 +21,10 @@ helm template example ./charts/extra -f my-values.yaml
 helm upgrade --install example ./charts/extra -f my-values.yaml
 ```
 
-Чарт перенесён из [helm-extra](https://github.com/karma-git/helm-extra). Опубликованные версии доступны в `oci://registry-1.docker.io/karmawow/extra`.
+Начиная с `0.1.2`, чарт публикуется в GitHub Container Registry:
+
+```sh
+helm upgrade --install example oci://ghcr.io/karma-git/charts/extra --version 0.1.2 -f my-values.yaml
+```
+
+Старые версии из [helm-extra](https://github.com/karma-git/helm-extra) остаются в `oci://registry-1.docker.io/karmawow/extra`.

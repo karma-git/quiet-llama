@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   publish:
@@ -24,9 +25,9 @@ jobs:
           helm lint ./charts/extra
           helm package ./charts/extra --destination "$RUNNER_TEMP"
           echo "ARCHIVE=$RUNNER_TEMP/extra-$version.tgz" >> "$GITHUB_ENV"
-      - name: Publish to Docker Hub
+      - name: Publish to GitHub Container Registry
         env:
-          DOCKERHUB_AT: ${{ secrets.DOCKERHUB_AT }}
+          GHCR_TOKEN: ${{ github.token }}
         run: |
-          printf '%s' "$DOCKERHUB_AT" | helm registry login registry-1.docker.io -u karmawow --password-stdin
-          helm push "$ARCHIVE" oci://registry-1.docker.io/karmawow
+          printf '%s' "$GHCR_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          helm push "$ARCHIVE" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"

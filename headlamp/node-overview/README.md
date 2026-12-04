@@ -1,7 +1,7 @@
 # headlamp-node-overview
 
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/headlamp-node-overview)](https://artifacthub.io/packages/search?repo=headlamp-node-overview)
-[![CI](https://github.com/karma-git/headlamp-node-overview/actions/workflows/ci.yml/badge.svg)](https://github.com/karma-git/headlamp-node-overview/actions/workflows/ci.yml)
+[![CI](https://github.com/karma-git/quiet-llama/actions/workflows/headlamp-node-overview.yml/badge.svg)](https://github.com/karma-git/quiet-llama/actions/workflows/headlamp-node-overview.yml)
 
 A fast overview of every node in a Kubernetes cluster and the pods running on it, as a [Headlamp](https://headlamp.dev) plugin and as a standalone page served by `kubectl proxy`. Nodes are drawn as cards with CPU/memory requests, limits and usage, and every pod is a square inside its node on a single canvas, so clusters with thousands of pods stay responsive.
 
@@ -70,7 +70,7 @@ npm run plugin:build
 
 ## Releasing
 
-Releases and Artifact Hub packages are published from the [upstream repository](https://github.com/karma-git/headlamp-node-overview). Build and package the plugin locally using the development commands above.
+See the [monorepo release guide](../../RELEASING.md) for new releases. The old repository retains previously published downloads.
 
 ## License
 

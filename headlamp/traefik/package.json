@@ -1,6 +1,6 @@
 {
   "name": "headlamp-traefik-plugin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Headlamp plugin for Traefik (kubernetes-crd provider): live traffic overview and routing configuration",
   "scripts": {
     "start": "headlamp-plugin start",

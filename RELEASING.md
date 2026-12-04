@@ -18,7 +18,7 @@
 
 ## Helm Extra
 
-В настройках `quiet-llama` добавить Actions secret `DOCKERHUB_AT` с правом записи в `karmawow/extra`. Не переносить токен через файлы или Git. Обновить версию в `charts/extra/Chart.yaml` и выбрать версию новее `0.1.1` для первой публикации из монорепы. Тег запускает публикацию в существующий `oci://registry-1.docker.io/karmawow/extra`; URL для пользователей не меняется.
+Обновить версию в `charts/extra/Chart.yaml` и поставить соответствующий тег. Workflow публикует в `oci://ghcr.io/karma-git/charts/extra` через `GITHUB_TOKEN`, без отдельного секрета. В настройках пакета GHCR он должен быть публичным, а репозиторию `quiet-llama` нужен доступ на запись в разделе Manage Actions access. После публикации проверить `helm pull` без логина. Docker Hub остаётся только для версий до `0.1.2`.
 
 ## Закрытие миграции
 

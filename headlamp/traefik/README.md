@@ -44,7 +44,7 @@ The port defaults match the official Traefik Helm chart.
           source: https://artifacthub.io/packages/headlamp/headlamp-traefik-plugin/headlamp-traefik-plugin
   ```
 
-- **Manually**: download `headlamp-traefik-plugin-<version>.tar.gz` from the [releases](https://github.com/karma-git/headlamp-traefik-plugin/releases) and extract it into the Headlamp plugins directory (`~/.config/Headlamp/plugins` on Linux, `~/Library/Application Support/Headlamp/plugins` on macOS, `%APPDATA%\Headlamp\Config\plugins` on Windows).
+- **Manually**: download `headlamp-traefik-plugin-0.1.1.tar.gz` from [the release](https://github.com/karma-git/quiet-llama/releases/tag/headlamp-traefik-plugin-v0.1.1) and extract it into the Headlamp plugins directory (`~/.config/Headlamp/plugins` on Linux, `~/Library/Application Support/Headlamp/plugins` on macOS, `%APPDATA%\Headlamp\Config\plugins` on Windows).
 
 ## Development
 

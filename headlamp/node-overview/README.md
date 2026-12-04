@@ -35,7 +35,7 @@ A fast overview of every node in a Kubernetes cluster and the pods running on it
 
   Alternatively build an image that carries the plugin and copy it in with an init container: see [deploy/Dockerfile](deploy/Dockerfile) and [deploy/headlamp-values.yaml](deploy/headlamp-values.yaml).
 
-- **Manually**: download `headlamp-node-overview-<version>.tar.gz` from the [releases](https://github.com/karma-git/headlamp-node-overview/releases) and extract it into the Headlamp plugins directory (`~/.config/Headlamp/plugins` on Linux, `~/Library/Application Support/Headlamp/plugins` on macOS, `%APPDATA%\Headlamp\Config\plugins` on Windows).
+- **Manually**: download `headlamp-node-overview-0.2.1.tar.gz` from [the release](https://github.com/karma-git/quiet-llama/releases/tag/headlamp-node-overview-v0.2.1) and extract it into the Headlamp plugins directory (`~/.config/Headlamp/plugins` on Linux, `~/Library/Application Support/Headlamp/plugins` on macOS, `%APPDATA%\Headlamp\Config\plugins` on Windows).
 
 ## Standalone app
 

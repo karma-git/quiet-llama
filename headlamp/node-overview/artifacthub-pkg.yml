@@ -1,10 +1,10 @@
-version: 0.2.0
+version: 0.2.1
 name: headlamp-node-overview
 displayName: Node Overview
-createdAt: '2026-11-06T07:00:39Z'
+createdAt: '2026-12-04T10:25:40Z'
 description: Fast overview of every node and its pods in Headlamp. Nodes grouped by labels, CPU/memory requests, limits and usage bars, pod search and tooltips on one canvas.
 license: Apache-2.0
-homeURL: https://github.com/karma-git/headlamp-node-overview
+homeURL: https://github.com/karma-git/quiet-llama/tree/main/headlamp/node-overview
 category: monitoring-logging
 keywords:
   - pods
@@ -16,9 +16,9 @@ keywords:
   - headlamp-plugin
 links:
   - name: Source
-    url: https://github.com/karma-git/headlamp-node-overview
+    url: https://github.com/karma-git/quiet-llama/tree/main/headlamp/node-overview
   - name: Issues
-    url: https://github.com/karma-git/headlamp-node-overview/issues
+    url: https://github.com/karma-git/quiet-llama/issues
 maintainers:
   - name: Andrew Horbach
     email: andrewhorbach@gmail.com
@@ -26,6 +26,6 @@ install: |
   Install from the Headlamp Plugin Catalog, or download the release tarball and extract it into
   the Headlamp plugins directory. The map appears as "Node Overview" in the sidebar.
 annotations:
-  headlamp/plugin/archive-url: https://github.com/karma-git/headlamp-node-overview/releases/download/v0.2.0/headlamp-node-overview-0.2.0.tar.gz
-  headlamp/plugin/archive-checksum: SHA256:d24b26074327c355d6ea1177225700503c779257ed42d5ea2cff260a5bc7bfe6
+  headlamp/plugin/archive-url: https://github.com/karma-git/quiet-llama/releases/download/headlamp-node-overview-v0.2.1/headlamp-node-overview-0.2.1.tar.gz
+  headlamp/plugin/archive-checksum: SHA256:a980d09f4b65e179ad23d3f7ea5e3003e0fe56990ed6c5cce2de703925378fb5
   headlamp/plugin/distro-compat: in-cluster,web,docker-desktop,desktop

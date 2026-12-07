@@ -1,12 +1,16 @@
 # Релизы Quiet Llama
 
-Код и CI трёх компонентов находятся в монорепозитории. Версии независимы; префиксы тегов не дают релизу одного компонента запустить публикацию другого.
+Each component has its own version and CI in this repository. Component-specific tag prefixes keep releases independent.
 
 | Компонент | Тег нового релиза | Последний релиз в старом репозитории |
 | --- | --- | --- |
 | `headlamp/node-overview` | `headlamp-node-overview-vX.Y.Z` | [v0.2.0](https://github.com/karma-git/headlamp-node-overview/releases/tag/v0.2.0) |
 | `headlamp/traefik` | `headlamp-traefik-plugin-vX.Y.Z` | [v0.1.0](https://github.com/karma-git/headlamp-traefik-plugin/releases/tag/v0.1.0) |
 | `charts/extra` | `helm-extra-vX.Y.Z` | [0.1.1](https://github.com/karma-git/helm-extra/releases/tag/0.1.1) |
+
+## BB
+
+Each plugin has its own `package.json` and lockfile. Run `npm version X.Y.Z --no-git-tag-version` in the plugin directory and include both files in the PR. After merge, tag the verified commit with `nexus/vX.Y.Z` or `nexus-usage/vX.Y.Z`. To install from Git, pass the plugin name with `--plugin` and specify the full tag or branch after `@`. The collection index is in `.bb/plugins.json`.
 
 ## Headlamp
 

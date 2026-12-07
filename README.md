@@ -1,6 +1,6 @@
 # Quiet Llama
 
-Заметки, лабораторные работы, плагины и чарты для Kubernetes.
+Notes, labs, plugins for BB and Headlamp, and Helm charts for Kubernetes.
 
 ![Node Overview: карта подов, группировка нод по зонам и фильтр ns:payments](headlamp/node-overview/demo.gif)
 
@@ -8,6 +8,8 @@ Node Overview в standalone-режиме на демонстрационных �
 
 [Общая документация](https://karma-git.github.io/quiet-llama/) · [Локальная сборка](site/README.md)
 
+- [BB Nexus](bb/nexus/README.md) — a palette editor and a project-based agent dashboard.
+- [BB Nexus Usage](bb/nexus-usage/README.md) — token history and thread stats for any BB theme.
 - [Istio](notes/istio/README.md) — конспект и [лаба на k3d](notes/istio/labs/1-istio-k3d/README.md).
 - [Headlamp Node Overview](headlamp/node-overview/README.md) — карта нод и подов, метрики ресурсов и фильтры.
 - [Headlamp Traefik](headlamp/traefik/README.md) — обзор трафика и маршрутов Traefik.

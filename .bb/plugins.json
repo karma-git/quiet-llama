@@ -1,0 +1,9 @@
+{
+  "$schema": "https://getbb.app/schemas/plugins.schema.json",
+  "schemaVersion": 1,
+  "name": "quiet-llama",
+  "plugins": [
+    { "name": "nexus", "source": "./bb/nexus" },
+    { "name": "nexus-usage", "source": "./bb/nexus-usage" }
+  ]
+}

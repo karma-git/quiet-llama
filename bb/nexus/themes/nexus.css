@@ -1,0 +1,25 @@
+:root, .light {
+  --canvas: #eaf1f8;
+  --ink: #162a41;
+  --sidebar: #dce7f1;
+  --primary: #006579;
+  --timeline-accent: #6447a1;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+.dark {
+  --canvas: #080f1c;
+  --ink: #bbcbd9;
+  --sidebar: #080c16;
+  --card: #101e30;
+  --popover: #122235;
+  --primary: #5de0ed;
+  --primary-foreground: #081322;
+  --muted-foreground: #99adbf;
+  --timeline-accent: #b19cf8;
+  --file-accent: #97cbdc;
+  --ring: #72dbe9;
+  --border: #314259;
+  --sidebar-accent: #182b41;
+  --state-active: #223450;
+}

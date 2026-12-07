@@ -1,14 +1,14 @@
 # Nexus
 
-Тема BB и панель **Nexus fleet**. Карточки сгруппированы по проектам и открывают исходный тред. Статус Completed виден, пока BB помечает успешное завершение как непрочитанное. Квоты провайдера появляются при наличии отчёта от хоста.
+Nexus adds a theme and an agent dashboard to BB. Open **Nexus fleet** to see threads grouped by project. Select a card to open its thread. A successful turn shows **Completed** until BB marks it as read. Cards show provider quotas when the thread’s host reports them.
 
 ```sh
 bb plugin install git:https://github.com/karma-git/quiet-llama.git@main --plugin nexus
 bb theme set plugin:nexus:nexus
 ```
 
-В **Nexus fleet → Theme settings** можно сохранить собственную палитру на основе Nexus. Укажите свободное имя, акцент и фон тёмного режима. **Save and apply palette** создаёт тему BB в каталоге из `bb theme dir` и переключает BB на неё. Светлая палитра наследуется из пресета. Сохранённые палитры доступны в Appearance.
+To create a palette, open **Nexus fleet → Theme settings**, enter an unused name, and choose a dark-mode accent and background. **Save and apply palette** writes the theme to the directory reported by `bb theme dir` and activates it. The light palette inherits the Nexus preset. You can switch between saved palettes in **Appearance**.
 
-Свечение, стекло, анимация, городской фон, импланты и рисунки иконок переключаются отдельно на каждом клиенте. Настройка reduced motion в системе отключает пульсацию. Чтобы убрать строку оформления в чате, отключите Cityscape и Implants. Чтобы вернуться к стандартному оформлению, выберите прежнюю тему в Appearance и отключите плагин.
+Each client has separate controls for glow, glass, motion, cityscape, implants, and navigation icons. The system’s reduced-motion preference disables the pulse animation. Turn off **Cityscape** and **Implants** to hide the decorative chat banner. To restore your previous appearance, select your old theme and disable Nexus.
 
-Для разработки выполните `npm ci`, `npm run check` и `npm run build` в этом каталоге.
+For local development, run `npm ci`, `npm run check`, and `npm run build` in this directory.

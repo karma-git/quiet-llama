@@ -1,14 +1,14 @@
 # Nexus Usage
 
-Кнопка **Usage** в навигации и строка статистики текущего треда. Оба элемента используют цвета активной темы BB и работают отдельно от Nexus.
+Open **Usage** in the sidebar for machine-wide token history. Enable **Show thread stats** to see usage for the current thread in its header. Both surfaces follow the active BB theme and work with Nexus disabled.
 
 ```sh
 bb plugin install git:https://github.com/karma-git/quiet-llama.git@main --plugin nexus-usage
 ```
 
-- **Usage** читает локальный SQLite-архив [Token Monitor](https://github.com/Javis603/token-monitor) на машине сервера BB. Показывает дневные суммы и распределение по инструментам за семь дней. Обновляется раз в минуту. Для пропущенных дней отображается No data. Плагин зависит от внутреннего формата архива.
-- **Show thread stats** включает строку в шапке. Провайдер, модель, контекст и токены берутся из BB, когда провайдер передаёт эти данные. Стоимость и дополнительные токены появляются при совпадении идентификатора сессии из события BB и записи в локальном отчёте tokscale. Стоимость рассчитана по API-тарифам.
-- Квоты отражают аккаунты на машине сервера BB. Источники — Account Pooler для Codex и `tokscale usage` для остальных поддерживаемых провайдеров. Метки аккаунтов видны пользователям BB, у которых открыт тред этого провайдера.
-- Для внешней команды используется `TOKSCALE_BIN`, затем бинарник в Token Monitor.app на Apple Silicon, затем `tokscale` из PATH сервера. Отсутствие архива или внешних CLI оставляет доступными собственные метрики BB.
+- **Machine history.** The Usage page reads Token Monitor’s local SQLite archive on the BB server. It shows daily totals and usage by tool over the last seven days, refreshes once a minute while open, and displays **No data** for missing days. The reader depends on the internal archive format used by [Token Monitor](https://github.com/Javis603/token-monitor).
+- **Thread stats.** The header shows the provider, model, context usage, and tokens when available from BB. Additional token counts and estimated costs appear when the provider session ID from BB matches a session in the local tokscale report. Cost estimates use API list prices.
+- **Account quotas.** Quotas come from Account Pooler for Codex and from `tokscale usage` for other supported providers. Users viewing a thread can see the labels of accounts for that provider on the BB server.
+- **Optional tools.** The plugin checks `TOKSCALE_BIN`, then the binary bundled with Token Monitor.app on Apple Silicon, then `tokscale` on the server’s PATH. BB’s own thread metrics remain available when the archive or external tools are missing.
 
-Для разработки выполните `npm ci`, `npm run check` и `npm run build` в этом каталоге.
+For local development, run `npm ci`, `npm run check`, and `npm run build` in this directory.

@@ -1,6 +1,6 @@
 # Релизы Quiet Llama
 
-Код и CI компонентов находятся в монорепозитории. Версии независимы; префиксы тегов не дают релизу одного компонента запустить публикацию другого.
+Each component has its own version and CI in this repository. Component-specific tag prefixes keep releases independent.
 
 | Компонент | Тег нового релиза | Последний релиз в старом репозитории |
 | --- | --- | --- |
@@ -10,7 +10,7 @@
 
 ## BB
 
-У каждого плагина свой package.json и lockfile. Обновите версию в каталоге компонента через `npm version X.Y.Z --no-git-tag-version`. После слияния PR можно поставить независимый тег `nexus/vX.Y.Z` или `nexus-usage/vX.Y.Z` на проверенный коммит. Для установки из Git укажите имя в `--plugin` и полный тег после `@` либо ветку `main`. Индекс пакетов находится в `.bb/plugins.json`.
+Each plugin has its own `package.json` and lockfile. Run `npm version X.Y.Z --no-git-tag-version` in the plugin directory and include both files in the PR. After merge, tag the verified commit with `nexus/vX.Y.Z` or `nexus-usage/vX.Y.Z`. To install from Git, pass the plugin name with `--plugin` and specify the full tag or branch after `@`. The collection index is in `.bb/plugins.json`.
 
 ## Headlamp
 

@@ -17,7 +17,7 @@ TypeScript/React UI extension for [Vicinae](https://vicinae.com) (`v0.31+`) to c
 - Manages `~/.config/freefall/owner-token` (`0600`) and exports `FREEFALL_OWNER_TOKEN` + `FREEFALL_OWNER_BRAIN="ws://127.0.0.1:${PORT}/v1/session"` identically to `freefall-drive`.
 - Automatically starts or reuses the warm Brain server on `127.0.0.1:${PORT}` logging to `/tmp/freefall-drive-brain-${PORT}.log`.
 - For acting/capturing modes (`drive`, `background`, `guide`), closes the Vicinae window (`closeMainWindow()`) before capture and launches `freefall-linux` detached so the launcher does not obscure the desktop, sending a desktop notification (`notify-send`) on completion or failure.
-- For `dry-run` (and via the secondary **Run & View Live Output** form action), streams live output directly inside a Vicinae `Detail` markdown view.
+- For `dry-run` (and in `guide` via **Run & View Live Output**), streams live output directly inside a Vicinae `Detail` markdown view.
 - Persists the last 30 runs in `~/.freefall/vicinae-runs.json` (mode `0600`) with full stdout/stderr logs under `/tmp/freefall-vicinae-runs/`.
 
 ## Prerequisites

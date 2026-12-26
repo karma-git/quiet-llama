@@ -19,6 +19,7 @@ import {
   ensureBrainRunning,
   getFreefallStatus,
   launchTaskDetached,
+  supportsLiveOutput,
   stopAgent,
   triggerVoiceToggle,
   validateTaskInput,
@@ -74,8 +75,8 @@ export function RunTaskForm({ initialValues, onRunCreated, onOpenDashboard }: Ru
   const [privateError, setPrivateError] = useState<string | undefined>();
   const [secondsError, setSecondsError] = useState<string | undefined>();
 
-  const refreshStatus = useCallback(async () => {
-    setIsLoading(true);
+  const refreshStatus = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     try {
       const next = await getFreefallStatus();
       setStatus(next);
@@ -86,6 +87,8 @@ export function RunTaskForm({ initialValues, onRunCreated, onOpenDashboard }: Ru
 
   useEffect(() => {
     void refreshStatus();
+    const timer = setInterval(() => void refreshStatus(true), 5000);
+    return () => clearInterval(timer);
   }, [refreshStatus]);
 
   const validateAndBuild = (rawValues?: Form.Values): TaskInput | null => {
@@ -221,12 +224,14 @@ export function RunTaskForm({ initialValues, onRunCreated, onOpenDashboard }: Ru
                   icon={Icon.Play}
                   onSubmit={(values) => void runDetached(values)}
                 />
-                <Action.SubmitForm
-                  title="Run & View Live Output"
-                  icon={Icon.Terminal}
-                  shortcut={{ modifiers: ["cmd", "shift"], key: "return" }}
-                  onSubmit={(values) => void runLiveInDetail(values)}
-                />
+                {supportsLiveOutput(mode) && (
+                  <Action.SubmitForm
+                    title="Run & View Live Output"
+                    icon={Icon.Terminal}
+                    shortcut={{ modifiers: ["cmd", "shift"], key: "return" }}
+                    onSubmit={(values) => void runLiveInDetail(values)}
+                  />
+                )}
               </>
             )}
           </ActionPanel.Section>

@@ -544,6 +544,10 @@ export async function getFreefallStatus(options?: {
   };
 }
 
+export function supportsLiveOutput(mode: FreefallMode): boolean {
+  return mode === "dry-run" || mode === "guide";
+}
+
 export function validateTaskInput(input: TaskInput): TaskValidationResult {
   const task = input.task.trim();
   if (!task) {
@@ -1022,6 +1026,9 @@ export async function launchTaskInteractive(
     logDir?: string;
   },
 ): Promise<InteractiveRunHandle> {
+  if (!supportsLiveOutput(input.mode)) {
+    throw new Error("Drive and Background require a detached run with the launcher closed.");
+  }
   const validated = validateTaskInput(input);
   if (!validated.ok) {
     throw new Error(validated.message);
@@ -1196,6 +1203,14 @@ export async function runDoctor(options?: {
   const config = loadFreefallConfig(options);
   const env = buildExecutionEnv(config, options);
   return execFileCaptured(freefallBin, ["doctor"], env, 15000);
+}
+
+export function readRunLog(filePath: string): string {
+  try {
+    return fs.readFileSync(filePath, "utf8");
+  } catch {
+    return "";
+  }
 }
 
 export function readLogTail(filePath: string, maxLines = 140, maxBytes = 64 * 1024): LogTailResult {

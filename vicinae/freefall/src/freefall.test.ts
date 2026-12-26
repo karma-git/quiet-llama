@@ -1,7 +1,8 @@
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_HISTORY_RUNS,
   buildBrainServeArgs,
@@ -17,6 +18,9 @@ import {
   formatRelativeTime,
   getExitMetadataPath,
   inferWaylandCapture,
+  launchTaskDetached,
+  launchTaskInteractive,
+  readRunLog,
   listJsonlRunFiles,
   loadFreefallConfig,
   loadRunHistory,
@@ -245,6 +249,62 @@ describe("config, owner token, history, and logs on disk", () => {
   afterEach(() => {
     fs.rmSync(tmpHome, { recursive: true, force: true });
   });
+
+  it("keeps the complete run log beyond the preview byte and line limits", () => {
+    const file = path.join(tmpHome, "run.log");
+    const content = "start\n" + "output\n".repeat(10000) + "end\n";
+    fs.writeFileSync(file, content);
+    expect(readLogTail(file).truncated).toBe(true);
+    expect(readRunLog(file)).toBe(content);
+  });
+
+  it.each(["drive", "background", "dry-run", "guide"] as const)(
+    "launches %s against a warm listener with an isolated client and records output",
+    async (mode) => {
+      const listener = net.createServer();
+      await new Promise<void>((resolve, reject) => {
+        listener.once("error", reject);
+        listener.listen(0, "127.0.0.1", resolve);
+      });
+      try {
+        const { port } = listener.address() as net.AddressInfo;
+        const bin = path.join(tmpHome, ".local/bin");
+        fs.mkdirSync(bin, { recursive: true });
+        fs.symlinkSync("/bin/date", path.join(bin, "date"));
+        fs.writeFileSync(path.join(bin, "freefall-linux"), [
+          "#!/bin/sh",
+          'printf "%s\\n" "$FREEFALL_OWNER_BRAIN" "$FREEFALL_OWNER_TOKEN" "$@"',
+          "echo diagnostic >&2",
+        ].join("\n"), { mode: 0o700 });
+        const options = {
+          homeDir: tmpHome,
+          processEnv: { PATH: bin, FREEFALL_PORT: String(port) },
+          logDir: tmpHome,
+        };
+        const token = ensureOwnerToken(options);
+        const input = { task: "inspect a window", mode, privateTarget: "pid:123", maxWidth: 1280, seconds: 240 };
+        if (mode === "drive" || mode === "background") {
+          await expect(launchTaskInteractive(input, {}, options)).rejects.toThrow("detached");
+          await launchTaskDetached(input, options);
+        } else {
+          const handle = await launchTaskInteractive(input, {}, options);
+          await handle.done;
+        }
+        await vi.waitFor(() => {
+          expect(loadRunHistory(options)[0]).toMatchObject({ mode, status: "succeeded", exitCode: 0 });
+        });
+        const [run] = loadRunHistory(options);
+        const url = `ws://127.0.0.1:${port}/v1/session`;
+        expect(readRunLog(run.logPath)).toContain([
+          url, token, "--brain", url, "--mode", mode, "--yes", "--max-width", "1280",
+          "--seconds", "240", "--private", "pid:123", "--text", input.task,
+        ].join("\n"));
+        expect(readRunLog(run.logPath)).toContain("diagnostic");
+      } finally {
+        listener.close();
+      }
+    },
+  );
 
   it("creates and reuses owner-token with 0600 permissions and builds execution env", () => {
     const cfgDir = path.join(tmpHome, ".config", "freefall");

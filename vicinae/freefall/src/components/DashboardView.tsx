@@ -22,9 +22,11 @@ import {
   formatRelativeTime,
   getFreefallStatus,
   launchTaskDetached,
+  supportsLiveOutput,
   listJsonlRunFiles,
   loadRunHistory,
   readLogTail,
+  readRunLog,
   restartBrain,
   stopAgent,
   stopBrain,
@@ -66,11 +68,12 @@ function runStatusPresentation(status: RunRecord["status"]): {
 
 export function DashboardView() {
   const { push, pop } = useNavigation();
+  const [selectedId, setSelectedId] = useState("");
   const [data, setData] = useState<DashboardState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const refresh = useCallback(async () => {
-    setIsLoading(true);
+  const refresh = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     try {
       const status = await getFreefallStatus();
       const runs = loadRunHistory();
@@ -91,6 +94,8 @@ export function DashboardView() {
 
   useEffect(() => {
     void refresh();
+    const timer = setInterval(() => void refresh(true), 5000);
+    return () => clearInterval(timer);
   }, [refresh]);
 
   const handleStartBrain = async () => {
@@ -186,7 +191,7 @@ export function DashboardView() {
       seconds: String(run.seconds),
     };
 
-    if (forceLive || run.mode === "dry-run") {
+    if (supportsLiveOutput(run.mode) && (forceLive || run.mode === "dry-run")) {
       push(<LiveRunDetail input={input} onFinished={() => void refresh()} />);
       return;
     }
@@ -237,6 +242,7 @@ export function DashboardView() {
     <List
       isLoading={isLoading}
       isShowingDetail
+      onSelectionChange={setSelectedId}
       navigationTitle="Freefall: Control Center"
       searchBarPlaceholder="Filter controls, runs, and logs..."
     >
@@ -596,7 +602,7 @@ export function DashboardView() {
         ) : (
           data?.runs.map((run) => {
             const pres = runStatusPresentation(run.status);
-            const logTail = readLogTail(run.logPath, 160);
+            const log = selectedId === `run-${run.id}` ? readRunLog(run.logPath) : "";
             const shortTask = run.task.length > 52 ? `${run.task.slice(0, 49)}...` : run.task;
             return (
               <List.Item
@@ -614,7 +620,7 @@ export function DashboardView() {
                 detail={
                   <List.Item.Detail
                     markdown={`## ${run.task}\n\n${formatCodeBlock(
-                      logTail.content,
+                      log,
                       `Log file not found (${run.logPath})`,
                     )}`}
                     metadata={
@@ -662,12 +668,14 @@ export function DashboardView() {
                         icon={Icon.Repeat}
                         onAction={() => void handleRerunTask(run, false)}
                       />
-                      <Action
-                        title="Re-run & View Live Output"
-                        icon={Icon.Terminal}
-                        shortcut={{ modifiers: ["cmd", "shift"], key: "return" }}
-                        onAction={() => void handleRerunTask(run, true)}
-                      />
+                      {supportsLiveOutput(run.mode) && (
+                        <Action
+                          title="Re-run & View Live Output"
+                          icon={Icon.Terminal}
+                          shortcut={{ modifiers: ["cmd", "shift"], key: "return" }}
+                          onAction={() => void handleRerunTask(run, true)}
+                        />
+                      )}
                       <Action.Push
                         title="Edit in Form"
                         icon={Icon.Pencil}
@@ -690,7 +698,7 @@ export function DashboardView() {
                     <ActionPanel.Section title="Logs & History">
                       <Action.CopyToClipboard
                         title="Copy Log"
-                        content={logTail.content || run.logPath}
+                        content={log || run.logPath}
                         shortcut={Keyboard.Shortcut.Common.Copy}
                       />
                       <Action.CopyToClipboard title="Copy Task Prompt" content={run.task} />

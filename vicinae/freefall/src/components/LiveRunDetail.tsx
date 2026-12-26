@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   formatCodeBlock,
   launchTaskInteractive,
-  readLogTail,
+  readRunLog,
   stopAgent,
   type InteractiveRunHandle,
   type RunRecord,
@@ -55,16 +55,16 @@ export function LiveRunDetail({ input, onFinished }: LiveRunDetailProps) {
         }
         handleRef.current = handle;
         setRecord(handle.record);
-        const header = readLogTail(handle.record.logPath, 50).content;
+        const header = readRunLog(handle.record.logPath);
         setOutput((prev) => (prev ? prev : header));
 
         const finished = await handle.done;
         if (!cancelled) {
           setRecord(finished);
           setIsRunning(false);
-          const finalTail = readLogTail(finished.logPath, 200).content;
-          if (finalTail) {
-            setOutput(finalTail);
+          const finalLog = readRunLog(finished.logPath);
+          if (finalLog) {
+            setOutput(finalLog);
           }
           onFinished?.();
         }

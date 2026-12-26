@@ -1,0 +1,107 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/main/extra/schemas/extension.json",
+  "name": "freefall",
+  "title": "Freefall",
+  "description": "Control Freefall computer-use agent on Linux Wayland/COSMIC: run tasks, manage the warm Brain server, inspect logs, and trigger voice commands.",
+  "icon": "icon.png",
+  "author": "karma-git",
+  "license": "MIT",
+  "platforms": [
+    "Linux"
+  ],
+  "categories": [
+    "Developer Tools",
+    "Productivity",
+    "System"
+  ],
+  "keywords": [
+    "freefall",
+    "agent",
+    "wayland",
+    "cosmic",
+    "automation",
+    "voice"
+  ],
+  "commands": [
+    {
+      "name": "run-task",
+      "title": "Freefall: Run Task",
+      "description": "Submit a task to Freefall in Drive, Dry-run, Background, or Guide mode",
+      "mode": "view",
+      "keywords": [
+        "freefall",
+        "drive",
+        "task",
+        "run",
+        "agent",
+        "dry-run",
+        "background",
+        "guide"
+      ],
+      "arguments": [
+        {
+          "name": "task",
+          "placeholder": "Optional task prompt",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "dashboard",
+      "title": "Freefall: Control Center",
+      "description": "Monitor the Freefall Brain server, active agent, diagnostics, and recent run logs",
+      "mode": "view",
+      "keywords": [
+        "freefall",
+        "dashboard",
+        "status",
+        "brain",
+        "logs",
+        "doctor",
+        "history"
+      ]
+    },
+    {
+      "name": "stop-agent",
+      "title": "Freefall: Stop Agent",
+      "description": "Immediately stop the currently running Freefall agent",
+      "mode": "no-view",
+      "keywords": [
+        "freefall",
+        "stop",
+        "kill",
+        "abort",
+        "emergency"
+      ]
+    },
+    {
+      "name": "voice-toggle",
+      "title": "Freefall: Voice Talk",
+      "description": "Toggle Freefall voice recording and dispatch",
+      "mode": "no-view",
+      "keywords": [
+        "freefall",
+        "voice",
+        "talk",
+        "mic",
+        "stt"
+      ]
+    }
+  ],
+  "scripts": {
+    "dev": "vici develop",
+    "build": "vici build",
+    "lint": "vici lint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}

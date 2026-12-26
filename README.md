@@ -12,5 +12,6 @@ Node Overview в standalone-режиме на демонстрационных �
 - [Headlamp Node Overview](headlamp/node-overview/README.md) — карта нод и подов, метрики ресурсов и фильтры.
 - [Headlamp Traefik](headlamp/traefik/README.md) — обзор трафика и маршрутов Traefik.
 - [Helm Extra](charts/extra/README.md) — чарт для Kubernetes-манифестов из `extraDeploy`.
+- [Vicinae Freefall](vicinae/freefall/README.md) — расширение Vicinae для управления Freefall на Linux Wayland/COSMIC.
 
 У каждого плагина свои зависимости и команды сборки. Изменения в компоненты вносятся здесь; порядок публикации и переключения со старых репозиториев описан в [инструкции по релизам](RELEASING.md).

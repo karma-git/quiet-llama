@@ -1,6 +1,6 @@
 # Helm Extra
 
-Helm-чарт `extra` разворачивает Kubernetes-манифесты из `extraDeploy`. Можно передавать YAML-объекты и строки с Helm-шаблонами.
+Helm-чарт `extra` разворачивает Kubernetes-манифесты из `extraDeploy`. Можно передавать YAML-объекты и строки с Helm-шаблонами. Используйте values из доверенных источников.
 
 Пример файла `my-values.yaml`:
 
@@ -14,10 +14,11 @@ extraDeploy:
       mode: demo
 ```
 
-Проверить манифесты и установить чарт из корня репозитория:
+Из корня репозитория проверьте манифесты. Ожидается ConfigMap `example-settings`. Перед установкой проверьте выбранный контекст.
 
 ```sh
 helm template example ./charts/extra -f my-values.yaml
+kubectl config current-context
 helm upgrade --install example ./charts/extra -f my-values.yaml
 ```
 
@@ -27,4 +28,4 @@ helm upgrade --install example ./charts/extra -f my-values.yaml
 helm upgrade --install example oci://ghcr.io/karma-git/charts/extra --version 0.1.2 -f my-values.yaml
 ```
 
-Старые версии из [helm-extra](https://github.com/karma-git/helm-extra) остаются в `oci://registry-1.docker.io/karmawow/extra`.
+Версия `0.1.1` доступна в `oci://registry-1.docker.io/karmawow/extra`.

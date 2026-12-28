@@ -49,7 +49,7 @@ spiffe://cluster.local/ns/default/sa/backend
 
 Istio Agent (бинарник `pilot-agent`) запускает Envoy proxy и выступает SDS-сервером:
 
-1. Отправляет CSR (Certificate Signing Requests) в Citadel
+1. [Создаёт приватный ключ локально](https://istio.io/latest/docs/concepts/security/#identity-and-certificate-management) и передаёт в istiod запрос на подпись сертификата (CSR)
 2. Делает подписанные сертификаты и ключи доступными для Envoy через SDS
 3. Ротирует сертификаты до истечения срока действия
 
@@ -61,8 +61,8 @@ sequenceDiagram
     participant Agent as istio-agent (pilot-agent)
     participant Envoy as Envoy proxy
     Agent->>Citadel: CSR (Certificate Signing Request)
-    Citadel-->>Agent: подписанный сертификат + ключ
-    Agent->>Envoy: сертификат через SDS (Unix Domain Socket)
+    Citadel-->>Agent: подписанный сертификат
+    Agent->>Envoy: сертификат и локальный ключ через SDS (Unix Domain Socket)
     Note over Envoy: при ротации — новый сертификат подхватывается без рестарта
 ```
 
@@ -176,7 +176,7 @@ jwtRules:
 - **`to`** — операции запроса: `hosts`, `ports`, `methods`, `paths` (и их негативные варианты)
 - **`when`** — доп. условия: заголовки, remote/source IP, auth-принципалы и audience, claims и т.д. (`values`/`notValues`)
 
-Внутри каждой секции элементы списка комбинируются через **OR**.
+Внутри `from` и `to` элементы списка — альтернативы (ИЛИ). Должны совпасть источник, операция и все условия `when` (И). См. [описание Rule](https://istio.io/latest/docs/reference/config/security/authorization-policy/#Rule).
 
 ### Пример ALLOW-политики
 ```yaml

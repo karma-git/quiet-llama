@@ -32,12 +32,20 @@ API-сервера под сервис-путём; при выдаче с кор
 одноразового локального k3d — отдельный `ServiceAccount admin-user` из
 `bare-objects` больше не нужен и убран.
 
+Для портов примера используем [привязку к loopback](https://docs.docker.com/engine/network/port-publishing/). Выполняйте команды на изолированной машине с одним пользователем.
+
 ## Требования
 
 - Docker
 - [k3d](https://k3d.io/)
-- kubectl
+- kubectl и Helm
 - [helmfile](https://helmfile.readthedocs.io/) (+ `helm-diff` plugin: `helm plugin install https://github.com/databus23/helm-diff`)
+
+Из корня репозитория перейдите в каталог лабы. Проверьте через `k3d cluster list`, что имя `k3s-default` свободно.
+
+```sh
+cd notes/istio/labs/1-istio-k3d
+```
 
 ## 1. Создать кластер
 
@@ -46,7 +54,7 @@ k3d — это обвязка над k3s в докере, а не helm-чарт,
 галочки — именно на него будет отвечать Istio Gateway из шага 2:
 
 ```bash
-k3d cluster create --api-port 6550 -p '9080:80@loadbalancer' -p '9443:443@loadbalancer' --agents 2 --k3s-arg '--disable=traefik@server:*'
+k3d cluster create --api-port 127.0.0.1:6550 -p '127.0.0.1:9080:80@loadbalancer' -p '127.0.0.1:9443:443@loadbalancer' --agents 2 --k3s-arg '--disable=traefik@server:*'
 k3d cluster list
 kubectl config get-contexts
 kubectl config use-context k3d-k3s-default
@@ -81,9 +89,11 @@ kubectl get gateway,svc -n istio-ingress
 ## 3. Доступ к UI
 
 Напрямую через loadbalancer-порт k3d, без `kubectl proxy`/`port-forward` и
-без токена — открыть <http://localhost:9080/>, UI сразу без экрана логина.
+без токена — открыть <http://127.0.0.1:9080/>, UI сразу без экрана логина.
 
 ## 4. Уборка
+
+Перед удалением проверьте, что `kubectl config current-context` показывает `k3d-k3s-default` и кластер создан для этой лабы.
 
 ```bash
 helmfile destroy

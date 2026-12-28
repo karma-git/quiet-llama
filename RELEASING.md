@@ -2,11 +2,11 @@
 
 Код и CI трёх компонентов находятся в монорепозитории. Версии независимы; префиксы тегов не дают релизу одного компонента запустить публикацию другого.
 
-| Компонент | Тег нового релиза | Последний релиз в старом репозитории |
+| Компонент | Тег нового релиза | Первый релиз в монорепозитории |
 | --- | --- | --- |
-| `headlamp/node-overview` | `headlamp-node-overview-vX.Y.Z` | [v0.2.0](https://github.com/karma-git/headlamp-node-overview/releases/tag/v0.2.0) |
-| `headlamp/traefik` | `headlamp-traefik-plugin-vX.Y.Z` | [v0.1.0](https://github.com/karma-git/headlamp-traefik-plugin/releases/tag/v0.1.0) |
-| `charts/extra` | `helm-extra-vX.Y.Z` | [0.1.1](https://github.com/karma-git/helm-extra/releases/tag/0.1.1) |
+| `headlamp/node-overview` | `headlamp-node-overview-vX.Y.Z` | [v0.2.1](https://github.com/karma-git/quiet-llama/releases/tag/headlamp-node-overview-v0.2.1) |
+| `headlamp/traefik` | `headlamp-traefik-plugin-vX.Y.Z` | [v0.1.1](https://github.com/karma-git/quiet-llama/releases/tag/headlamp-traefik-plugin-v0.1.1) |
+| `charts/extra` | `helm-extra-vX.Y.Z` | [0.1.2](https://github.com/karma-git/quiet-llama/tree/helm-extra-v0.1.2/charts/extra) |
 
 ## Headlamp
 
@@ -14,12 +14,12 @@
 2. После слияния опубликовать [GitHub Release](https://github.com/karma-git/quiet-llama/releases) с соответствующим тегом на проверенном коммите. Workflow соберёт и прикрепит `.tar.gz`; SHA-256 будет в логе шага упаковки.
 3. Отдельным PR обновить `artifacthub-pkg.yml`: версию, дату, URL и SHA-256 архива. При первом релизе также обновить ссылки на скачивание в README плагина. Не менять URL уже опубликованного архива на несуществующий.
 
-Для переключения Artifact Hub владелец должен изменить URL **существующих** регистраций на каталоги `headlamp/node-overview` и `headlamp/traefik` ветки `main`, сохранив их `repositoryID`. Проверить, что обе карточки индексируются, а архивы скачиваются и устанавливаются через Headlamp. До переключения старые регистрации и архивы остаются доступны.
+В Artifact Hub URL существующих регистраций должны вести в каталоги `headlamp/node-overview` и `headlamp/traefik` ветки `main`. Сохраните их `repositoryID` и проверьте, что обе карточки индексируются, а архивы скачиваются и устанавливаются через Headlamp.
 
 ## Helm Extra
 
 Обновить версию в `charts/extra/Chart.yaml` и поставить соответствующий тег. Workflow публикует в `oci://ghcr.io/karma-git/charts/extra` через `GITHUB_TOKEN`, без отдельного секрета. В настройках пакета GHCR он должен быть публичным, а репозиторию `quiet-llama` нужен доступ на запись в разделе Manage Actions access. После публикации проверить `helm pull` без логина. Docker Hub остаётся только для версий до `0.1.2`.
 
-## Закрытие миграции
+## История релизов
 
-Не архивировать старые репозитории до проверки обоих каталогов Headlamp и установки новой версии чарта из OCI. В старых репозиториях остаются оригинальная история, теги и архивы; если нужна история в монорепе, переносить её отдельно от релизов. Открытые Dependabot PR в обоих старых репозиториях Headlamp не сливать автоматически: переоценить обновления в монорепе и закрыть старые PR после переключения.
+Последние версии из отдельных репозиториев — Node Overview 0.2.0, Traefik 0.1.0 и Helm Extra 0.1.1. В таблице выше приведены первые релизы из монорепозитория. При изменении настроек публикации проверьте скачивание обоих плагинов и чарта.

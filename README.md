@@ -1,12 +1,18 @@
 # Quiet Llama
 
-Заметки, лабораторные работы, плагины и чарты для Kubernetes.
+Плагины Headlamp и Vicinae, чарт Helm, навыки для агентов и практикум по Istio.
+
+**[GitHub Wiki](https://github.com/karma-git/quiet-llama/wiki)** · [Markdown](docs/README.md)
+
+| English | Русский |
+| --- | --- |
+| [User guide](https://github.com/karma-git/quiet-llama/wiki/EN-Users) | [Пользователям](https://github.com/karma-git/quiet-llama/wiki/RU-Users) |
+| [Developer guide](https://github.com/karma-git/quiet-llama/wiki/EN-Developers) | [Разработчикам](https://github.com/karma-git/quiet-llama/wiki/RU-Developers) |
+| [Learn Istio](https://github.com/karma-git/quiet-llama/wiki/EN-Learn) | [Изучаем Istio](https://github.com/karma-git/quiet-llama/wiki/RU-Learn) |
 
 ![Node Overview: карта подов, группировка нод по зонам и фильтр ns:payments](headlamp/node-overview/demo.gif)
 
 Node Overview в standalone-режиме на демонстрационных данных. [Попробовать на своём кластере](headlamp/node-overview/README.md#standalone-app).
-
-[Общая документация](https://karma-git.github.io/quiet-llama/) · [Локальная сборка](site/README.md)
 
 - [Istio](notes/istio/README.md) — конспект и [лаба на k3d](notes/istio/labs/1-istio-k3d/README.md).
 - [Headlamp Node Overview](headlamp/node-overview/README.md) — карта нод и подов, метрики ресурсов и фильтры.

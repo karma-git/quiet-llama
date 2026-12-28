@@ -1,0 +1,23 @@
+# User guide
+
+Pick a task. Each guide lists its own prerequisites. You can install one component without setting up the rest of the repository.
+
+## Kubernetes
+
+| I want to… | Start here |
+| --- | --- |
+| Choose a Headlamp plugin and check permissions | [Headlamp](headlamp.md) |
+| Find pods without requests or spot a crowded node | [Node Overview](../../../headlamp/node-overview/README.md) |
+| Find the IngressRoute behind a URL or check 5xx responses | [Traefik](../../../headlamp/traefik/README.md) |
+| Deploy a few manifests from a values file | [Helm Extra](helm-extra.md) |
+| Build a disposable cluster and expose Headlamp through Istio | [Istio lab](../learn/k3d.md) |
+
+## Desktop automation
+
+[Freefall for Vicinae](../../../vicinae/freefall/README.md) is a Linux launcher. [Freefall Agent Skill](freefall.md) connects a coding agent to an existing Freefall installation. Both can use the same local Brain. Install either one or both.
+
+For your first check, run `detect` in the skill guide. A real dry run may share the screen. To stop a Linux client from Vicinae, choose **Freefall: Stop Agent** and check the run status in **Control Center**.
+
+[Linux](../../../skills/freefall/references/linux.md) · [macOS](../../../skills/freefall/references/macos.md) · [Windows](../../../skills/freefall/references/windows.md) · [MCP](../../../skills/freefall/references/mcp.md)
+
+[Developer guide](../developers/index.md) · [Learn Istio](../learn/index.md)

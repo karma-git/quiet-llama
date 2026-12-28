@@ -207,7 +207,7 @@ flowchart LR
 
 ### Deploying a Primary Cluster
 
-1. IstioOperator с `meshID`, `clusterName`, `network`:
+1. Сохраните конфигурацию IstioOperator с `meshID`, `clusterName` и `network` в `primary.yaml`.
 ```yaml
 apiVersion: install.istio.io/v1alpha1
 kind: IstioOperator
@@ -223,7 +223,7 @@ spec:
 2. При разных сетях: `kubectl label namespace istio-system topology.istio.io/network=network1`
 3. Установка с `EXTERNAL_ISTIOD=true` (control plane этого primary может обслуживать remote-кластеры):
 ```
-istioctl install --set values.pilot.env.EXTERNAL_ISTIOD=true -f
+istioctl install --set values.pilot.env.EXTERNAL_ISTIOD=true -f primary.yaml
 ```
 
 4. East-West gateway: `gen-eastwest-gateway.sh --mesh mesh1 --cluster cluster1 --network network1`

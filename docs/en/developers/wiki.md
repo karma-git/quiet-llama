@@ -10,10 +10,11 @@ Edit Markdown in the main repository and send a pull request. The [catalog](../.
 
 ## Preview without publishing
 
-Use Python 3.10+ and Git in the repository root. The preview contains absolute links to the live Wiki. Inspect the generated Markdown locally.
+Use Python 3.10+, Bash and Git in the repository root. The publication test runs only against temporary local repositories. The preview contains absolute links to the live Wiki. Inspect the generated Markdown locally.
 
 ```sh
 python3 -B -m unittest discover -s docs -p 'test_*.py'
+bash docs/test_publish.sh
 python3 -B docs/wiki.py --output "$(mktemp -d)"
 ```
 

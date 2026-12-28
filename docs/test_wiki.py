@@ -28,6 +28,16 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(self.pages.keys(), expected)
         self.assertEqual(self.pages, wiki.build())
 
+    def test_home_table_column_counts(self):
+        tables = [block for block in self.pages["Home.md"].split("\n\n") if block.startswith("|")]
+        self.assertEqual(len(tables), 2)
+        for table in tables:
+            header, divider, *rows = table.splitlines()
+            width = header.count("|")
+            self.assertEqual(divider, "|" + " --- |" * (width - 1))
+            for row in rows:
+                self.assertEqual(row.count("|"), width, row)
+
     def test_original_sections_are_present(self):
         for prefix in ("EN-", "RU-"):
             for name in (

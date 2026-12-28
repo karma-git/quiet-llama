@@ -13,10 +13,11 @@ Read the [GitHub Wiki](https://github.com/karma-git/quiet-llama/wiki) or follow 
 
 ## Local checks · Локальная проверка
 
-Python 3.10+ and Git · Python 3.10+ и Git
+Python 3.10+ · Bash · Git
 
 ```sh
 python3 -B -m unittest discover -s docs -p 'test_*.py'
+bash docs/test_publish.sh
 python3 -B docs/wiki.py --output "$(mktemp -d)"
 ```
 

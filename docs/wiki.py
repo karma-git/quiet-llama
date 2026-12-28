@@ -54,7 +54,7 @@ Install a plugin, work on the code or try Istio in a disposable cluster. Choose 
 ## Quick links · Быстрые ссылки
 
 | Project · Проект | English | Русский |
-| --- | --- |"""
+| --- | --- | --- |"""
     for name, title in [
         ("Node-Overview", "Headlamp · Node Overview"),
         ("Traefik", "Headlamp · Traefik"),

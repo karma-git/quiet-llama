@@ -1,26 +1,26 @@
 # 06. Resiliency and Fault Injection
 
-## Обзор главы
-Возможности resiliency и fault injection в Istio для тестирования отказоустойчивости сервисов.
+## Chapter overview
+This chapter covers Istio's resilience features and how to test service behavior with fault injection.
 
-К концу главы нужно уметь:
+The main goals are to
 
-- Настраивать request timeouts и retries
-- Реализовывать circuit breakers и outlier detection
-- Применять fault injection (aborts и delays) для тестирования
+- set request timeouts and retries
+- implement circuit breaking and outlier detection
+- test failure handling with aborts and delays.
 
 ## Strategies and Goals for Resiliency
 
-**Resiliency** — способность сервисов восстанавливаться после сбоев и продолжать функционировать. Цель — вернуть сервисы в полностью рабочее состояние после сбоя.
+**Resilience** is the ability to recover from failures and keep serving requests. The goal is to restore normal operation after a disruption.
 
-Важная часть resiliency — тестирование и мониторинг: тестировать сервисы на разные условия отказа, чтобы уметь их детектировать и восстанавливаться. Istio поддерживает инъекцию faults и delays в вызовы сервисов для тестирования устойчивости.
+Monitoring and testing help teams recognize failures and check recovery. In an isolated environment, Istio can introduce errors or latency into service calls to test the response.
 
-Одна из стратегий resiliency, уже упомянутая ранее, — **load balancing** (распределение нагрузки трафика между несколькими хостами).
+**Load balancing** is one resilience strategy. It distributes requests among multiple hosts.
 
 ## Request Timeouts and Retries
 
 ### Request Timeouts
-Timeout — время ожидания Envoy proxy ответа от сервиса. По умолчанию в Istio **timeout'ы отключены**. Настраиваются в поле `timeout` VirtualService:
+A timeout limits how long Envoy waits for an upstream response. In the configuration covered here, route timeouts are disabled by default. Set the `timeout` field in a VirtualService.
 ```yaml
 apiVersion: networking.istio.io/v1alpha3
 kind: VirtualService
@@ -35,10 +35,10 @@ spec:
             host: backend.default.svc.cluster.local
       timeout: 2s
 ```
-Превышение таймаута → HTTP 504 Gateway Timeout. Таймаут можно переопределить на уровне отдельного запроса заголовком `x-envoy-upstream-rq-timeout-ms`.
+Exceeding the timeout can produce HTTP 504 Gateway Timeout. The `x-envoy-upstream-rq-timeout-ms` header can override the timeout for a particular request where supported.
 
 ### Retries
-Дефолтная политика ретраев в Istio: **2 попытки** (интервал ≥25ms) при HTTP 503, для всех сервисов mesh. После 2 неудач — ошибка возвращается вызывающему.
+The default retry policy discussed in the course allows **two retries** for eligible failures such as HTTP 503 with backoff starting around 25 ms. If retries fail, the caller receives an error.
 
 ```yaml
 http:
@@ -51,24 +51,24 @@ http:
 ```
 
 ### Retry Configurations with Conditions
-Можно указать конкретные статус-коды для ретрая через `retryOn` (через запятую для нескольких):
+Use `retryOn` to specify retry conditions. Separate multiple values with commas.
 ```yaml
 retries:
   attempts: 5
   perTryTimeout: 1s
   retryOn: "409"
-  # или "409, 503, 500"
+  # or "409, 503, 500"
 ```
-> Kubernetes Gateway API тоже поддерживает timeouts и retries в HTTPRoute. На август 2025 timeouts в HTTPRoute — GA (standard channel), retries — экспериментальны. Со временем Istio перейдёт на Gateway API как основной механизм traffic management.
+> The Gateway API also exposes timeout and retry settings through HTTPRoute. As of the August 2025 course notes, timeouts were in the standard channel and retries were experimental.
 
 ## Circuit Breaker and Outlier Detection
 
-Circuit breaker и outlier detection настраиваются для destination host в ресурсе **DestinationRule**, через `connectionPool` (объём соединений к хосту) и `outlierDetection` (вывод нездоровых хостов из пула балансировки).
+A **DestinationRule** sets policies for the destination host. The `connectionPool` field limits connections and requests. The `outlierDetection` field temporarily removes unhealthy hosts from load balancing.
 
 ### Circuit Breakers (`connectionPool`)
-Настройки connection pool конфигурируют circuit breaker в Envoy. Паттерн circuit breaker — fail fast при достижении лимитов, вместо перегрузки хоста продолжающимися подключениями.
+Envoy uses connection pool limits for circuit breaking. Once a limit is reached, failing fast helps protect an overloaded upstream.
 
-Настройки разделены на TCP (применяются и к HTTP, и к TCP-соединениям) и HTTP. При превышении любого порога — вызывающий получает **HTTP 503**.
+TCP settings also apply to HTTP connections. HTTP settings add request-level limits. An overflow can result in **HTTP 503**.
 
 ```yaml
 apiVersion: networking.istio.io/v1alpha3
@@ -88,16 +88,16 @@ spec:
         http2MaxRequests: 5
         maxRequestsPerConnection: 2
 ```
-`tcp.*` — макс. число соединений, таймаут соединения, макс. длительность соединения (все опциональны, есть дефолты).
-`http.*` — применяется к HTTP1.1, HTTP2, gRPC: макс. активных запросов, запросов в очереди, запросов на соединение и т.д.
+`tcp.*` controls maximum connections, connection timeout and maximum connection duration. The fields have defaults.
+`http.*` controls active and queued requests, requests per connection and related options for HTTP/1.1, HTTP/2 and gRPC.
 
-**Важно**: после срабатывания circuit breaker хост **остаётся** в пуле балансировки (не удаляется) — за это отвечает outlier detection.
+**A host remains in the pool after circuit breaking.** Outlier detection controls whether it gets removed.
 
 ### Outlier Detection
-Работает вместе с circuit breaker — детектирует failing-хосты и **выводит их** из пула балансировки. Две группы настроек:
+Outlier detection identifies failing hosts and temporarily ejects them from the pool. Two groups of settings govern it.
 
-1. Порог последовательных ошибок для вывода (ejection)
-2. Настройки самого ejection (длительность, максимальный процент выводимых хостов)
+1. The number of consecutive errors that triggers ejection.
+2. How long ejection lasts and how much of the pool can be unavailable at once.
 
 ```yaml
     outlierDetection:
@@ -107,17 +107,17 @@ spec:
       maxEjectionPercent: 20
 ```
 
-- `consecutive5xxErrors: 10` — порог: 10 последовательных 5xx (например, от сработавшего circuit breaker)
-- `baseEjectionTime: 10s` — на сколько выводится хост
-- `interval: 5s` — с какой периодичностью анализируются failing-хосты/метрики
-- `maxEjectionPercent: 20` — не более 20% нездоровых хостов выводится одновременно (например, из 100 подов при массовом отказе будет выведено не более 20)
+- `consecutive5xxErrors: 10` sets the threshold to ten consecutive 5xx responses.
+- `baseEjectionTime: 10s` sets the base duration of ejection.
+- `interval: 5s` sets the analysis interval.
+- `maxEjectionPercent: 20` limits simultaneous ejections to 20% of the pool. For example, up to 20 hosts in a pool of 100 may be ejected.
 
 ## Fault Injection
 
-Механизм тестирования устойчивости — два типа сбоев, оба настраиваются в **VirtualService**, поле `fault` на уровне route:
+In a test deployment the `fault` field on a **VirtualService** HTTP route can simulate two kinds of failure.
 
-- **Aborts** — имитация отказов апстрим-сервисов (HTTP error codes или TCP connection failures)
-- **Delays** — имитация задержек сети или перегруженных сервисов
+- **Aborts** return errors to simulate upstream failures.
+- **Delays** simulate network latency or overloaded services.
 
 ### delay
 ```yaml
@@ -131,7 +131,7 @@ http:
       - destination:
           host: backend.default.svc.cluster.local
 ```
-8-секундная задержка для 50% запросов к backend.
+This adds an eight-second delay to half of the requests to the backend.
 
 ### abort (httpStatus)
 ```yaml
@@ -145,7 +145,7 @@ http:
       - destination:
           host: backend.default.svc.cluster.local
 ```
-10% запросов получат HTTP 404.
+Ten percent of requests receive HTTP 404.
 
 ### abort (grpcStatus)
 ```yaml
@@ -159,17 +159,17 @@ http:
       - destination:
           host: backend.default.svc.cluster.local
 ```
-1% запросов получат gRPC-статус `PERMISSION_DENIED`. `httpStatus` — integer, `grpcStatus` — строка (полный список gRPC статус-кодов — на GitHub).
+One percent of requests receive gRPC status `PERMISSION_DENIED`. The `httpStatus` field takes an integer and `grpcStatus` takes a string.
 
 ## Lab Exercise
-**Lab 6. Configuring a Circuit Breaker** — PDF-задание на портале.
+**Lab 6. Configuring a Circuit Breaker** is available as a PDF on the course portal.
 
 ## Chapter Summary
-После главы нужно уметь:
+You should now be able to
 
-- Настраивать request timeouts и retries
-- Реализовывать circuit breakers и outlier detection
-- Применять fault injection (aborts и delays) для тестирования
+- configure request timeouts and retries
+- combine circuit breakers with outlier detection
+- use aborts and delays to test resilience.
 
 ## Knowledge Check
-Необязательный квиз для самопроверки — пройти интерактивно на портале.
+Complete the optional knowledge check independently on the course portal.

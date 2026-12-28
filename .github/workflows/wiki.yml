@@ -21,15 +21,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - run: python3 -B -m unittest discover -s docs -p 'test_*.py'
       - name: Exercise publishing against local Git repositories
         run: bash docs/test_publish.sh
-      - name: Validate navigation and compare translations
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: python3 -B docs/wiki.py --base "$BASE"
+      - name: Validate Wiki navigation and sources
+        run: python3 -B docs/wiki.py
 
   publish:
     needs: check

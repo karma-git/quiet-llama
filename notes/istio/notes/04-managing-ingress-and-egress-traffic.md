@@ -1,39 +1,39 @@
 # 04. Managing Ingress and Egress Traffic
 
-## Обзор главы
-North-South трафик — трафик, проходящий через gateways. Разбираются ingress/egress gateways, ресурс Gateway, VirtualService, TLS termination и Kubernetes Gateway API.
+## Chapter overview
+North–south traffic crosses the mesh boundary through gateways. This chapter covers ingress and egress gateways, Gateway and VirtualService resources, TLS termination and the Kubernetes Gateway API.
 
-К концу главы нужно уметь:
+The main goals are to
 
-- Описывать назначение и функциональность ingress/egress gateways
-- Настраивать Istio ingress gateway
-- Экспонировать Kubernetes Service через gateway
-- Включать TLS termination на gateway
-- Объяснять Kubernetes Gateway API и его использование в Istio
+- explain what ingress and egress gateways do
+- configure an Istio ingress gateway
+- expose a Kubernetes Service through a gateway
+- enable TLS termination at the gateway
+- describe how Istio uses the Kubernetes Gateway API.
 
 ## Ingress and Egress Gateways
 
-Вопрос "как завести трафик внутрь mesh?" — в Kubernetes решается через Ingress resource + ingress controller. Экономичнее использовать одну точку входа (ingress gateway) для экспозиции нескольких внутренних приложений, чем каждый Service отдельно (хотя бывают редкие сценарии с несколькими ingress gateway).
+How do external requests reach the mesh? Kubernetes supports Ingress resources paired with an ingress controller. A shared ingress gateway can expose several applications at lower cost than a separate external Service for each application. Some deployments use multiple gateways.
 
 ### Inbound Traffic
-**Ingress resource** экспонирует множественные endpoint'ы внешним клиентам (`http://hello.com`, `https://helloworld.com`) и маршрутизирует их к приложениям в кластере — единая точка входа, балансировка, контроль доступа. Сам ресурс не балансирует и не маршрутизирует трафик — это делает **ingress controller**, ресурс лишь конфигурирует контроллер. Контроллер обычно "экспонируется" через Kubernetes Service типа LoadBalancer (внешний IP).
+An **Ingress resource** defines endpoints such as `http://hello.com` and `https://helloworld.com` and the backends that should receive their traffic. The **ingress controller** implements routing, load balancing and access controls. A LoadBalancer Service typically provides an external address for the controller.
 
 ### Outbound Traffic
-**Egress gateway** — функционально то же самое, но для исходящего трафика: весь трафик, покидающий кластер, маршрутизируется через egress gateway.
+An **egress gateway** serves a similar purpose for outbound traffic. It provides a common route for connections leaving the cluster when traffic is configured to pass through it.
 
 ## Gateways in Istio
 
-В Istio и ingress, и egress controller — это инстансы Envoy proxy, конфигурируются одинаково (ingress/egress эквивалентны по реализации).
+Istio ingress and egress gateways are Envoy instances. They use the same underlying configuration model.
 
-Istio поддерживает настройку gateway тремя способами:
+The three configuration options are
 
 - Kubernetes Ingress Resource
-- Kubernetes Gateway API (**рекомендуемый метод на будущее**)
-- Собственный ресурс Istio `Gateway`
+- Kubernetes Gateway API, the forward-looking choice in these notes
+- Istio's own `Gateway` resource.
 
-> Istio's Gateway resource продолжает поддерживаться, но Ingress resource считается legacy.
+> Istio continues to support its Gateway resource. These notes treat Ingress as the older option.
 
-Ресурс **Gateway** конфигурирует Envoy (порты, хосты, протоколы), поддерживает HTTP/HTTPS с simple или mutual TLS:
+The Istio **Gateway** resource configures ports, hosts and protocols on Envoy. It supports HTTP and HTTPS with server or mutual TLS.
 ```yaml
 apiVersion: networking.istio.io/v1alpha3
 kind: Gateway
@@ -50,13 +50,13 @@ spec:
       hosts:
         - "example.com"
 ```
-`selector` указывает лейблы ingress-контроллера.
+The `selector` matches labels on the ingress gateway workload.
 
 ### VirtualService
-В отличие от Kubernetes Ingress Resource, Istio Gateway **не указывает, куда маршрутизировать трафик** — для этого нужен ресурс **VirtualService**. Чтобы Istio связал VirtualService с Gateway, нужно:
+The Istio Gateway defines listeners. A **VirtualService** defines destinations. Two settings connect these resources.
 
-1. Указать имя Gateway в поле `gateways` VirtualService
-2. Совпадение hostname в Gateway и VirtualService
+1. Include the Gateway name in the `gateways` field of the VirtualService.
+2. Use compatible hostnames in the Gateway and VirtualService.
 
 ```yaml
 apiVersion: networking.istio.io/v1alpha3
@@ -75,20 +75,20 @@ spec:
               number: 5000
             host: my-service.default.svc.cluster.local
 ```
-Комбинация двух ресурсов маршрутизирует HTTP-трафик на `example.com:80` → `my-service.default.svc.cluster.local:5000`.
+Together the resources route HTTP traffic from `example.com:80` to `my-service.default.svc.cluster.local:5000`.
 
 ```mermaid
 flowchart LR
-    Client((Внешний клиент)) -->|example.com:80| GW["Gateway\n(Envoy ingress)"]
+    Client((External client)) -->|example.com:80| GW["Gateway\n(Envoy ingress)"]
     GW -.->|hostname match| VS["VirtualService\ntraffic-rules"]
     VS -->|route| Svc["my-service.default.svc.cluster.local:5000"]
 ```
 
 ## TLS Termination at the Gateway
 
-Ключевая задача ingress gateway — шифровать трафик с внешними клиентами (TLS/HTTPS). Gateway resource поддерживает TLS для нескольких хостов — нужно указать приватные ключи и сертификат.
+An ingress gateway can handle TLS for external clients and serve multiple hostnames. Each certificate needs its corresponding private key.
 
-При TLS handshake сервер (ingress gateway) предъявляет сертификат, выданный для конкретного hostname(ов), подписанный доверенным CA (certificate authority). Приватные ключи и сертификат обычно хранятся в **Kubernetes Secret**, на который ссылается конфигурация Gateway:
+During the handshake, the gateway presents a certificate that covers the requested hostname and chains to a trusted certificate authority (CA). A **Kubernetes Secret** typically holds the key and certificate. The Gateway configuration references that Secret.
 
 ```yaml
 apiVersion: networking.istio.io/v1alpha3
@@ -111,20 +111,20 @@ spec:
 ```
 
 ### The `tls` Settings
-Поле `mode` определяет режим применения TLS. Шесть режимов TLS (детали были в свёрнутом аккордеоне, не разворачивались):
+The `mode` field describes how the listener handles TLS. The chapter lists six options.
 
-- **SIMPLE** — обычный TLS (сервер предъявляет сертификат)
-- **MUTUAL** — mTLS с явно заданными сертификатами
-- **ISTIO_MUTUAL** — mTLS через встроенный Istio PKI/certificate management (подробнее — в главе про Security)
-- **OPTIONAL_MUTUAL** — mTLS опционален
-- **PASSTHROUGH** — TLS не терминируется на gateway, проксируется как есть
-- **AUTO_PASSTHROUGH** — автоматический passthrough в зависимости от SNI
+- **SIMPLE** uses standard TLS with a server certificate.
+- **MUTUAL** requires client certificates and explicitly configured credentials.
+- **ISTIO_MUTUAL** uses Istio's certificate management for mTLS. Chapter 8 covers this in detail.
+- **OPTIONAL_MUTUAL** allows clients to supply a certificate.
+- **PASSTHROUGH** forwards the TLS connection without terminating it at the gateway.
+- **AUTO_PASSTHROUGH** determines forwarding from SNI.
 
 ## Using the Gateway API
 
-**Kubernetes Gateway API** — ролевая модель (role-oriented), generic/expressive/extensible дизайн. Достиг GA, версия 1.3.0 (на август 2025). Поддержка в Istio стабильна и для north-south (ingress), и для east-west (service mesh) сценариев. **В будущем Gateway API станет дефолтным API для traffic management в Istio.**
+The **Kubernetes Gateway API** models different operator roles and provides extensible resources. The notes refer to version 1.3.0 as of August 2025. Istio supports ingress and service mesh scenarios. The course presents the Gateway API as the future default for traffic management.
 
-Ключевое отличие от Istio Gateway resource: при использовании Istio's Gateway мы конфигурируем уже развёрнутый инстанс gateway. С Gateway API ресурс `Gateway` **сам разворачивает и конфигурирует** gateway — при создании/обновлении автоматически провижинится Kubernetes Deployment и Service с тем же именем.
+An Istio Gateway configures an existing gateway workload. With the Kubernetes Gateway API and the Istio controller, creating a `Gateway` can also provision a Kubernetes Deployment and Service. The controller reconciles them when configuration changes.
 
 ```yaml
 apiVersion: gateway.networking.k8s.io/v1beta1
@@ -139,9 +139,9 @@ spec:
       port: 80
       protocol: HTTP
 ```
-Термин `listeners` вместо `servers` (но по смыслу аналогичен Istio Gateway).
+The Gateway API calls its endpoints `listeners`. They play a similar role to `servers` in the Istio Gateway.
 
-Для маршрутизации — специфичный для протокола ресурс: **HTTPRoute** для HTTP (также есть `TCPRoute`, `GRPCRoute` для других протоколов):
+Protocol-specific resources describe routing. **HTTPRoute** handles HTTP. Other examples include `TCPRoute` and `GRPCRoute`.
 ```yaml
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: HTTPRoute
@@ -162,27 +162,27 @@ spec:
         - name: my-service
           port: 5000
 ```
-`parentRefs` "прикрепляет" HTTPRoute к gateway (аналог `gateways` в VirtualService), `backendRefs` — куда маршрутизировать.
+The `parentRefs` field attaches the HTTPRoute to its gateway, much like `gateways` on a VirtualService. The `backendRefs` field identifies the destinations.
 
 ```mermaid
 flowchart LR
-    Client((Клиент)) -->|example.com:80| GW["Gateway API\nGateway resource\n(деплоит сам себя)"]
+    Client((Client)) -->|example.com:80| GW["Gateway API\nGateway resource\n(controller provisions gateway)"]
     GW -.->|parentRefs| HR["HTTPRoute\nmy-service"]
     HR -->|backendRefs, path /hello| Svc["my-service:5000"]
 ```
 
 ## Lab Exercises
 
-- **LAB 4. Part 1. Configuring the Ingress Gateway** — PDF-задание на портале
-- **LAB 4. Part 2. Gateways with the Kubernetes Gateway API** — PDF-задание на портале
+- **Lab 4, Part 1. Configuring the Ingress Gateway** is available as a PDF on the course portal.
+- **Lab 4, Part 2. Gateways with the Kubernetes Gateway API** is available there as well.
 
 ## Chapter Summary
-После главы нужно уметь:
+You should now be able to
 
-- Описывать назначение и функциональность ingress/egress gateways
-- Настраивать Istio ingress gateway через Istio Gateway resource и Kubernetes Gateway API
-- Объяснять совместную работу VirtualService и Gateway для экспозиции сервисов
-- Объяснять разные режимы TLS
+- describe the roles of ingress and egress gateways
+- configure ingress with the Istio Gateway and the Kubernetes Gateway API
+- explain how a VirtualService and Gateway expose a service together
+- describe the different TLS modes.
 
 ## Knowledge Check
-Необязательный квиз для самопроверки — пройти интерактивно на портале.
+Complete the optional knowledge check independently on the course portal.

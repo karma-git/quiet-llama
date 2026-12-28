@@ -1,8 +1,8 @@
-# Релизы Quiet Llama
+# Releasing Quiet Llama components
 
-Код и CI трёх компонентов находятся в монорепозитории. Версии независимы; префиксы тегов не дают релизу одного компонента запустить публикацию другого.
+Each component has its own version and tag prefix. Choose a tag that runs only the intended workflow.
 
-| Компонент | Тег нового релиза | Первый релиз в монорепозитории |
+| Component | New release tag | First monorepo release |
 | --- | --- | --- |
 | `headlamp/node-overview` | `headlamp-node-overview-vX.Y.Z` | [v0.2.1](https://github.com/karma-git/quiet-llama/releases/tag/headlamp-node-overview-v0.2.1) |
 | `headlamp/traefik` | `headlamp-traefik-plugin-vX.Y.Z` | [v0.1.1](https://github.com/karma-git/quiet-llama/releases/tag/headlamp-traefik-plugin-v0.1.1) |
@@ -10,16 +10,16 @@
 
 ## Headlamp
 
-1. Поднять версию через `npm version X.Y.Z --no-git-tag-version` из `headlamp/traefik`. Для Node Overview выполнить ту же команду из `headlamp/node-overview` с `-w headlamp-node-overview`. Внести `package.json` и lockfile в PR.
-2. После слияния опубликовать [GitHub Release](https://github.com/karma-git/quiet-llama/releases) с соответствующим тегом на проверенном коммите. Workflow соберёт и прикрепит `.tar.gz`; SHA-256 будет в логе шага упаковки.
-3. Отдельным PR обновить `artifacthub-pkg.yml`: версию, дату, URL и SHA-256 архива. При первом релизе также обновить ссылки на скачивание в README плагина. Не менять URL уже опубликованного архива на несуществующий.
+1. Run `npm version X.Y.Z --no-git-tag-version` from `headlamp/traefik`. For Node Overview run it from `headlamp/node-overview` with `-w headlamp-node-overview`. Include the manifest and lockfile in a pull request.
+2. After merge publish a [GitHub Release](https://github.com/karma-git/quiet-llama/releases) with the component tag on the tested commit. The workflow attaches a `.tar.gz` archive. Find its SHA-256 in the packaging log.
+3. Update the version, date, archive URL and checksum in `artifacthub-pkg.yml` in a separate PR. For the first release also update the download links in the plugin README. Keep existing links until the replacement archive is available.
 
-В Artifact Hub URL существующих регистраций должны вести в каталоги `headlamp/node-overview` и `headlamp/traefik` ветки `main`. Сохраните их `repositoryID` и проверьте, что обе карточки индексируются, а архивы скачиваются и устанавливаются через Headlamp.
+The existing Artifact Hub registrations should point to the `headlamp/node-overview` and `headlamp/traefik` directories on `main`, retaining the original `repositoryID` values. Verify indexing and installation in Headlamp for both entries.
 
 ## Helm Extra
 
-Обновить версию в `charts/extra/Chart.yaml` и поставить соответствующий тег. Workflow публикует в `oci://ghcr.io/karma-git/charts/extra` через `GITHUB_TOKEN`, без отдельного секрета. В настройках пакета GHCR он должен быть публичным, а репозиторию `quiet-llama` нужен доступ на запись в разделе Manage Actions access. После публикации проверить `helm pull` без логина. Docker Hub остаётся только для версий до `0.1.2`.
+Update the version in [Chart.yaml](charts/extra/Chart.yaml) and tag the release. The workflow publishes to `oci://ghcr.io/karma-git/charts/extra` using `GITHUB_TOKEN`. Check that the GHCR package is public and grants `quiet-llama` write access under Manage Actions access. Test `helm pull` without authentication after publication. Docker Hub carries the versions before `0.1.2`.
 
-## История релизов
+## Release history
 
-Последние версии из отдельных репозиториев — Node Overview 0.2.0, Traefik 0.1.0 и Helm Extra 0.1.1. В таблице выше приведены первые релизы из монорепозитория. При изменении настроек публикации проверьте скачивание обоих плагинов и чарта.
+The last standalone versions were Node Overview 0.2.0, Traefik 0.1.0 and Helm Extra 0.1.1. Use the table above to find the first monorepo releases. Verify both plugin downloads and the chart after a change to the publishing configuration.

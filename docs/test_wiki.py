@@ -1,9 +1,8 @@
 """Regression tests for the publication boundary, routing and synchronization."""
 
-import io
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,17 +15,25 @@ class CatalogTests(unittest.TestCase):
         cls.pages = wiki.build()
         cls.paths = wiki.sources()
 
-    def test_inventory_and_translations(self):
-        expected = {"Home.md", "_Sidebar.md"}
-        for lang, section, topic in self.paths.values():
-            name = wiki.slug(lang, topic) + ".md"
+    def test_inventory_and_sources(self):
+        expected = {"_Sidebar.md"}
+        for path, (section, topic) in self.paths.items():
+            name = topic + ".md"
             expected.add(name)
-            other = "ru" if lang == "en" else "en"
-            self.assertIn(wiki.WIKI + wiki.slug(other, topic) + ")", self.pages[name])
-            for index in ("Home.md", "_Sidebar.md"):
-                self.assertIn(wiki.WIKI + wiki.slug(lang, section) + ")", self.pages[index])
+            origin = f"{wiki.REPO}/blob/main/{path.relative_to(wiki.ROOT).as_posix()}"
+            self.assertIn(f"[Source]({origin})", self.pages[name])
+            if section:
+                for index in ("Home.md", "_Sidebar.md"):
+                    self.assertIn(wiki.WIKI + section + ")", self.pages[index])
         self.assertEqual(self.pages.keys(), expected)
         self.assertEqual(self.pages, wiki.build())
+
+    def test_repository_navigation(self):
+        readme = wiki.ROOT / "README.md"
+        text = wiki.rewrite(readme.read_text(encoding="utf-8"), readme, self.paths)
+        targets = set(wiki.WIKI_LINK.findall(text))
+        self.assertTrue(wiki.SECTIONS.keys() <= targets)
+        self.assertFalse(targets - {Path(page).stem for page in self.pages})
 
     def test_home_table_column_counts(self):
         tables = [block for block in self.pages["Home.md"].split("\n\n") if block.startswith("|")]
@@ -38,45 +45,58 @@ class CatalogTests(unittest.TestCase):
             for row in rows:
                 self.assertEqual(row.count("|"), width, row)
 
-    def test_original_sections_are_present(self):
-        for prefix in ("EN-", "RU-"):
-            for name in (
-                "Users",
-                "Developers",
-                "Headlamp",
-                "Node-Overview",
-                "Traefik",
-                "Helm-Extra",
-                "Learn",
-                "Istio",
-                "Istio-k3d",
-                "Freefall",
-                "Vicinae",
-            ):
-                self.assertIn(prefix + name + ".md", self.pages)
-            for chapter in range(1, 12):
-                self.assertIn(f"{prefix}Istio-{chapter:02}.md", self.pages)
-        self.assertIn(wiki.WIKI + "RU-Helm-Extra)", self.pages["RU-Istio-k3d.md"])
-        self.assertIn(wiki.WIKI + "EN-Helm-Extra)", self.pages["EN-Istio-k3d.md"])
+    def test_component_guides_and_chapters(self):
+        for name in (
+            "Users",
+            "Developers",
+            "Headlamp",
+            "Node-Overview",
+            "Traefik",
+            "Helm-Extra",
+            "Learn",
+            "Istio",
+            "Istio-k3d",
+            "Freefall",
+            "Vicinae",
+            "Releases",
+            "Wiki",
+        ):
+            self.assertIn(name + ".md", self.pages)
+        for chapter in range(1, 12):
+            self.assertIn(f"Istio-{chapter:02}.md", self.pages)
+        self.assertIn(wiki.WIKI + "Helm-Extra)", self.pages["Istio-k3d.md"])
+        self.assertIn("cluster-admin", self.pages["Istio-k3d.md"])
         self.assertIn(
             "/blob/main/notes/istio/labs/1-istio-k3d/values/gateway.yaml",
-            self.pages["EN-Istio-k3d.md"],
+            self.pages["Istio-k3d.md"],
         )
-        self.assertIn("/tree/main/skills/freefall)", self.pages["RU-Freefall.md"])
+        self.assertIn("/tree/main/skills/freefall)", self.pages["Freefall.md"])
+        self.assertIn(wiki.WIKI + "Releases)", self.pages["Node-Overview.md"])
 
-    def test_unpaired_or_missing_source_fails(self):
-        with (
-            patch.dict(wiki.TOPICS["Users"], {"Missing": ("missing.md", "other.md")}),
-            self.assertRaisesRegex(ValueError, "Missing"),
-        ):
-            wiki.sources()
+    def test_missing_or_duplicate_source_fails(self):
+        for source in ("missing.md", "docs/README.md", "docs/users/index.md"):
+            with (
+                self.subTest(source=source),
+                patch.dict(wiki.TOPICS["Users"], {"Extra": source}),
+                self.assertRaisesRegex(ValueError, "Missing, duplicate or unsafe"),
+            ):
+                wiki.sources()
 
-    def test_language_routing_and_anchors(self):
-        source = wiki.ROOT / "docs/en/users/index.md"
-        link = "[guide](../../../headlamp/node-overview/README.md#standalone-app)"
+    def test_reserved_and_duplicate_names_fail(self):
+        for name in ("home", "_Sidebar", "uSeRs", "../Escape"):
+            with (
+                self.subTest(name=name),
+                patch.dict(wiki.TOPICS["Users"], {name: "README.md"}),
+                self.assertRaisesRegex(ValueError, "Invalid or duplicate wiki name"),
+            ):
+                wiki.sources()
+
+    def test_routing_and_anchors(self):
+        source = wiki.ROOT / "docs/users/index.md"
+        link = "[guide](../../headlamp/node-overview/README.md#standalone-app)"
         self.assertEqual(
             wiki.rewrite(link, source, self.paths),
-            f"[guide]({wiki.WIKI}EN-Node-Overview#standalone-app)",
+            f"[guide]({wiki.WIKI}Node-Overview#standalone-app)",
         )
         external = "[external](https://example.org/a?q=x#anchor)"
         self.assertEqual(wiki.rewrite(external, source, self.paths), external)
@@ -85,7 +105,7 @@ class CatalogTests(unittest.TestCase):
                 wiki.rewrite(f"[broken]({destination})", source, self.paths)
 
     def test_preserve_markdown_examples(self):
-        source = wiki.ROOT / "docs/en/users/index.md"
+        source = wiki.ROOT / "docs/users/index.md"
         example = (
             "`[ignore](absent.md)`\n~~~md\n[x](absent.md)\n~~~\n````\n```\n[x](absent.md)\n````"
         )
@@ -94,21 +114,25 @@ class CatalogTests(unittest.TestCase):
             wiki.rewrite("```sh\necho example", source, self.paths)
 
     def test_orphan_or_broken_target_fails(self):
-        pages = {"Home": wiki.link("English", "EN-Test"), "EN-Test": "", "RU-Test": ""}
-        with self.assertRaisesRegex(ValueError, "Unreachable ru"):
+        pages = {
+            "Home": wiki.link("Guide", "Guide"),
+            "_Sidebar": wiki.link("Other", "Other"),
+            "Guide": wiki.link("Home", "Home"),
+            "Other": "",
+        }
+        with self.assertRaisesRegex(ValueError, "Unreachable wiki pages"):
             wiki.validate(pages)
-        pages["Home"] = wiki.link("missing", "EN-Missing")
+        pages["Home"] = wiki.link("missing", "Missing")
         with self.assertRaisesRegex(ValueError, "unknown wiki pages"):
             wiki.validate(pages)
 
-    def test_translation_warnings(self):
-        en, ru = wiki.TOPICS["Users"]["Freefall"]
-        output = io.StringIO()
-        with redirect_stdout(output):
-            wiki.translation_warnings({en, ru})
-            self.assertFalse(output.getvalue())
-            wiki.translation_warnings({en})
-        self.assertIn("::warning file=" + ru, output.getvalue())
+    def test_reading_order(self):
+        topics = list(wiki.TOPICS["Learn"])
+        for previous, current in pairwise(topics):
+            self.assertIn(wiki.link("← Previous", previous), self.pages[current + ".md"])
+            if previous != "Learn":
+                self.assertIn(wiki.link("Next →", current), self.pages[previous + ".md"])
+        self.assertNotIn("Next →", self.pages[topics[-1] + ".md"])
 
 
 class SyncTests(unittest.TestCase):
@@ -117,7 +141,7 @@ class SyncTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.target = Path(temp.name)
         self.home = self.target / "Home.md"
-        self.pages = {"Home.md": wiki.stamp("home\n"), "EN-Test.md": wiki.stamp("article\n")}
+        self.pages = {"Home.md": wiki.stamp("home\n"), "Sample-Article.md": wiki.stamp("article\n")}
 
     def test_initial_sync_repeat_and_pruning(self):
         self.home.write_text("Quiet Llama\n")
@@ -128,7 +152,7 @@ class SyncTests(unittest.TestCase):
         wiki.write(self.target, self.pages)
         self.assertEqual(before, self.home.stat().st_mtime_ns)
         wiki.write(self.target, {"Home.md": wiki.stamp("updated\n")})
-        self.assertFalse((self.target / "EN-Test.md").exists())
+        self.assertFalse((self.target / "Sample-Article.md").exists())
         self.assertEqual(manual.read_text(), "keep this")
         self.assertEqual(self.home.read_text(), wiki.stamp("updated\n"))
 
@@ -137,20 +161,20 @@ class SyncTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Home.md"):
             wiki.write(self.target, self.pages)
         self.assertEqual(self.home.read_text(), "My existing wiki")
-        self.assertFalse((self.target / "EN-Test.md").exists())
+        self.assertFalse((self.target / "Sample-Article.md").exists())
 
     def test_edited_article_blocks_removal(self):
         wiki.write(self.target, self.pages)
-        article = self.target / "EN-Test.md"
+        article = self.target / "Sample-Article.md"
         article.write_text(article.read_text() + "Manual edit\n")
-        with self.assertRaisesRegex(ValueError, "EN-Test.md"):
+        with self.assertRaisesRegex(ValueError, "Sample-Article.md"):
             wiki.write(self.target, {"Home.md": wiki.stamp("new home\n")})
         self.assertEqual(self.home.read_text(), self.pages["Home.md"])
         self.assertIn("Manual edit", article.read_text())
 
     def test_existing_wiki_title_with_spaces_conflicts_with_slug(self):
-        (self.target / "EN Test.markdown").write_text("a manual page")
-        with self.assertRaisesRegex(ValueError, "EN Test"):
+        (self.target / "Sample Article.markdown").write_text("a manual page")
+        with self.assertRaisesRegex(ValueError, "Sample Article"):
             wiki.write(self.target, self.pages)
         self.assertFalse(self.home.exists())
 

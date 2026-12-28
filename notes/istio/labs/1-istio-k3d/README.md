@@ -1,113 +1,63 @@
-# Lab 1 — Istio на k3d
+# Lab 1 · Istio on k3d
 
-Практическое воспроизведение гайда
-[istio.io/latest/docs/setup/platform-setup/k3d](https://istio.io/latest/docs/setup/platform-setup/k3d/),
-переложенное на `helmfile` вместо серии ручных `helm install`/`kubectl create`.
+> **Use an isolated, single-user machine. Anyone who can reach the lab UI gets cluster-admin access.**
 
-Голые k8s-объекты без собственного чарта (`Namespace`, `ServiceAccount`,
-`ClusterRoleBinding`, а также `Gateway`/`HTTPRoute` из Kubernetes Gateway API)
-разворачиваются через `extraDeploy` чарта
-[Helm Extra](../../../../charts/extra/README.md)
-(`oci://registry-1.docker.io/karmawow/extra`) — см.
-[values/bare-objects.yaml](values/bare-objects.yaml) и
-[values/gateway.yaml](values/gateway.yaml).
+This lab adapts the [public Istio k3d guide](https://istio.io/latest/docs/setup/platform-setup/k3d/). A [Helmfile](helmfile.yaml) installs Istio, [Headlamp](https://github.com/kubernetes-sigs/headlamp) and an HTTP gateway. Run all commands on a machine you control.
 
-Вместо чарта `kubernetes-dashboard/kubernetes-dashboard` (его репозиторий
-`https://kubernetes.github.io/dashboard/` на момент написания не отдаёт
-`index.yaml` — 404) используется UI [Headlamp](https://github.com/kubernetes-sigs/headlamp)
-(`headlamp/headlamp`).
+The [Helm Extra chart](../../../../charts/extra/README.md) renders [namespaces](values/bare-objects.yaml) and the [Gateway and HTTPRoute](values/gateway.yaml) through `extraDeploy`. The lab pins the older `0.1.1` release from Docker Hub. The `istio` GatewayClass lets istiod provision the gateway Deployment and LoadBalancer Service. Serving Headlamp at the root path avoids API proxy prefix errors with static assets.
 
-UI экспонируется наружу не через `kubectl proxy`/`port-forward`, а через сам
-Istio ingress — Gateway API-ресурс `Gateway` с `gatewayClassName: istio`
-заставляет istiod самостоятельно поднять Deployment+Service шлюза (отдельный
-`helm install istio/gateway`, как в оригинальном гайде, для этого больше не
-нужен). Раньше при попытке достучаться до Headlamp через `kubectl proxy`
-получался 404 на ассетах/API — это была проблема base path у прокси
-API-сервера под сервис-путём; при выдаче с корня через Gateway её нет.
+[Headlamp values](values/headlamp.yaml) enable `config.unsafeUseServiceAccountToken`. Every visitor uses the pod's service account, which has cluster-admin access in this setup. Keep the ports on loopback and use a disposable, single-user environment. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
 
-Логин с вставкой токена тоже убран: `config.unsafeUseServiceAccountToken: true`
-(см. [values/headlamp.yaml](values/headlamp.yaml)) авторизует любого зашедшего
-в UI как ServiceAccount самого пода Headlamp, которому чарт по умолчанию сам
-биндит `cluster-admin`. Это осознанно **unsafe** и годится только для
-одноразового локального k3d — отдельный `ServiceAccount admin-user` из
-`bare-objects` больше не нужен и убран.
+## Prerequisites
 
-Для портов примера используем [привязку к loopback](https://docs.docker.com/engine/network/port-publishing/). Выполняйте команды на изолированной машине с одним пользователем.
-
-## Требования
-
-- Docker
-- [k3d](https://k3d.io/)
-- kubectl и Helm
-- [helmfile](https://helmfile.readthedocs.io/) (+ `helm-diff` plugin: `helm plugin install https://github.com/databus23/helm-diff`)
-
-Из корня репозитория перейдите в каталог лабы. Проверьте через `k3d cluster list`, что имя `k3s-default` свободно.
+Install Docker, [k3d](https://k3d.io/), kubectl, Helm, [Helmfile](https://helmfile.readthedocs.io/) and the [helm-diff plugin](https://github.com/databus23/helm-diff). From the repository root, enter the lab directory.
 
 ```sh
 cd notes/istio/labs/1-istio-k3d
 ```
 
-## 1. Создать кластер
+## 1. Create a cluster
 
-k3d — это обвязка над k3s в докере, а не helm-чарт, поэтому кластер создаётся
-отдельно от `helmfile apply`. Порт `9080:80@loadbalancer` тут не просто для
-галочки — именно на него будет отвечать Istio Gateway из шага 2:
+Check `k3d cluster list` first. Use a fresh environment where `k3s-default` is unused. k3d runs k3s in Docker. Disable the bundled Traefik ingress so Istio can take the ports.
 
-```bash
+```sh
 k3d cluster create --api-port 127.0.0.1:6550 -p '127.0.0.1:9080:80@loadbalancer' -p '127.0.0.1:9443:443@loadbalancer' --agents 2 --k3s-arg '--disable=traefik@server:*'
 k3d cluster list
 kubectl config get-contexts
 kubectl config use-context k3d-k3s-default
 ```
 
-## 2. Раскатать Istio + Headlamp + Gateway
+## 2. Install Istio, Headlamp and the gateway
 
-```bash
+Verify the context is `k3d-k3s-default` before applying anything.
+
+```sh
+kubectl config current-context
 helmfile apply
-```
-
-Перед первым релизом глобальный `prepare`-хук ставит CRD Kubernetes Gateway
-API (`kubectl kustomize ... | kubectl apply -f -`, идемпотентно) — это не
-Helm-объект, поэтому вне `releases:`. Дальше по цепочке `needs`:
-
-1. `bare-objects` — namespace `istio-system`/`headlamp`/`istio-ingress`
-2. `istio-base` (namespace `istio-system`)
-3. `istiod` — увидев CRD Gateway API, сам создаёт `GatewayClass istio`
-4. `headlamp` (namespace `headlamp`, чарт `headlamp/headlamp`, без логина —
-   см. [values/headlamp.yaml](values/headlamp.yaml))
-5. `dashboard-gateway` — `Gateway` (`gatewayClassName: istio`, порт 80) +
-   `HTTPRoute` на сервис `headlamp:80`; istiod по факту создания `Gateway`
-   сам поднимает Deployment+Service (LoadBalancer)
-
-Проверить под и авто-созданный шлюз:
-
-```bash
 kubectl get pod -n headlamp
 kubectl get gateway,svc -n istio-ingress
 ```
 
-## 3. Доступ к UI
+The prepare hook installs missing Gateway API CRDs before the releases. The `needs` dependencies order the releases as follows.
 
-Напрямую через loadbalancer-порт k3d, без `kubectl proxy`/`port-forward` и
-без токена — открыть <http://127.0.0.1:9080/>, UI сразу без экрана логина.
+1. `bare-objects` creates `istio-system`, `headlamp` and `istio-ingress`.
+2. `istio-base` installs into `istio-system`.
+3. `istiod` finds the CRDs and creates the `istio` GatewayClass.
+4. `headlamp` installs the UI in `headlamp`.
+5. `dashboard-gateway` creates an HTTP listener on port 80 and an HTTPRoute to `headlamp:80`.
 
-## 4. Уборка
+## 3. Open and troubleshoot the UI
 
-Перед удалением проверьте, что `kubectl config current-context` показывает `k3d-k3s-default` и кластер создан для этой лабы.
+Open <http://127.0.0.1:9080/>. The gateway serves Headlamp without a separate proxy, port-forward or login prompt.
 
-```bash
+If the page is unreachable, run `helm list -A` and `kubectl get pods -A | grep svclb`. Removing a release from Helmfile leaves the old release in the cluster. Its LoadBalancer pods can occupy host ports 80 or 443 and leave the new gateway pods Pending. Identify stale releases before changing network settings.
+
+## 4. Remove the disposable lab
+
+Only proceed after confirming that the context and the cluster belong to this lab.
+
+```sh
+kubectl config current-context
 helmfile destroy
 k3d cluster delete k3s-default
 ```
-
-> `helmfile apply` синкает только релизы, оставшиеся в `helmfile.yaml` —
-> релиз, убранный из файла (как в своё время `istio-ingressgateway` при
-> переходе на Gateway API, или дашборд под неверным именем при переходе на
-> Headlamp), сам собой не удаляется и продолжает висеть в кластере. Это
-> особенно больно для LoadBalancer-сервисов: их `svclb-*` DaemonSet-поды
-> занимают hostPort 80/443 на всех нодах, из-за чего у *нового* сервиса
-> (например, у Gateway API `gateway-istio`) свои `svclb-*` поды не могут
-> зашедулиться (`Pending`) и наружу ничего не отвечает. Если после
-> `helmfile apply` `localhost:9080` не отвечает — сначала проверить
-> `helm list -A` на лишние релизы и `kubectl get pods -A | grep svclb` на
-> `Pending`, и только потом искать проблему в сети/WSL.

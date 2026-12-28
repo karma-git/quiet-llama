@@ -1,55 +1,55 @@
 # 07. Observability in Istio
 
-## Обзор главы
-Логи, метрики, distributed tracing и инструменты для мониторинга и наблюдения за mesh.
+## Chapter overview
+This chapter covers logs, metrics, distributed tracing and tools that make the mesh observable.
 
-К концу главы нужно уметь объяснять:
+The main goals are to explain
 
-- Как собираются метрики в Istio
-- Какие инструменты участвуют в сборе метрик
-- Как кастомизировать метрики
-- Как работает distributed tracing
+- how Istio collects metrics
+- which tools participate
+- how to customize metrics
+- how distributed tracing works.
 
 ## How Observability Data is Collected
 
-Архитектура service mesh (весь трафик проходит через Envoy) хорошо подходит для сбора трейсов, логов и метрик. Прокси эмитят множество статистик — детальную информацию о входящих/исходящих соединениях/запросах, статистику circuit breaker, fault injection и т.д.
+Envoy can observe the traffic that passes through it. Proxies emit traces, access logs and statistics about inbound and outbound connections, requests, circuit breaking and fault injection.
 
-Istio использует **extension providers** для метрик, tracing и access logging. Провайдеры декларируются в секции `meshConfig` IstioOperator и конфигурируются/референсятся в ресурсе **Telemetry**.
+Istio uses **extension providers** for metrics, tracing and access logs. Declare providers in the `meshConfig` section of IstioOperator, then reference and configure them in a **Telemetry** resource.
 
-- **Метрики**: дефолтный провайдер — **Prometheus** (open source система мониторинга). Визуализация — Grafana, Kiali.
-- **Distributed tracing**: поддерживаемые бэкенды — Zipkin, Datadog, Skywalking, OpenTelemetry. Интеграция: установить tracing backend → добавить tracing provider в `meshConfig` → сконфигурировать через ресурс **Telemetry** (Telemetry API).
+- **Metrics** use **Prometheus** by default. Grafana and Kiali can visualize the results.
+- **Distributed tracing** can use backends such as Zipkin, Datadog, SkyWalking and OpenTelemetry. Install a backend, define its provider in `meshConfig` and configure the Telemetry resource.
 
-Istio **не устанавливает** бэкенды метрик/tracing сам — но в дистрибутиве есть sample-деплойменты Prometheus, Grafana, Jaeger, Kiali, Loki в `/samples/addons` (только для демо; для production — смотреть integrations в документации Istio).
+Install the telemetry backends separately. The Istio distribution includes demo deployments for Prometheus, Grafana, Jaeger, Kiali and Loki under `samples/addons`. For production, follow the integration documentation for your release.
 
 ## Metrics in Istio
 
 ### Proxy-level Metrics
-По умолчанию Istio собирает небольшой набор proxy-level метрик (чтобы не перегружать backend и снизить overhead), но это конфигурируется.
+Istio collects a small set of proxy-level metrics by default to limit proxy overhead and load on the backend. You can adjust that selection.
 
-Дефолтные collection keys (Table 7.1):
+Table 7.1 lists default collection keys from the example.
 
-| Ключ | Описание | Пример статистики |
+| Key | Description | Example statistic |
 |---|---|---|
-| `cluster_manager` | Статистика upstream-кластеров (эндпоинтов) | `envoy_cluster_manager_active_clusters` |
-| `listener_manager` | Статистика discovery service листенеров | `envoy_listener_manager_lds_update_success` |
-| `server` | Статистика самого Envoy (uptime, память, версия и т.д.) | `envoy_server_memory_allocated` |
-| `cluster.xds-grpc` | Детальные метрики кластера с лейблом cluster_name | `envoy_cluster_circuit_breakers_default_cx_open{cluster_name="xds-grpc"}` |
+| `cluster_manager` | Upstream cluster statistics | `envoy_cluster_manager_active_clusters` |
+| `listener_manager` | Listener discovery service updates | `envoy_listener_manager_lds_update_success` |
+| `server` | Envoy uptime, memory and version | `envoy_server_memory_allocated` |
+| `cluster.xds-grpc` | Detailed statistics labeled by cluster name | `envoy_cluster_circuit_breakers_default_cx_open{cluster_name="xds-grpc"}` |
 
 ### Customizing Proxy-level Metrics
-Envoy решает, какие статистики включать/исключать через **inclusion/exclusion list** (можно указать только один список), с матчингом по prefix/suffix/exact/regex — конфигурируется в bootstrap-части конфигурации Envoy.
+The Envoy bootstrap configuration can specify an **inclusion or exclusion list** for statistics. Select one list and match entries by prefix, suffix, exact string or regular expression.
 
 ```
-istioctl proxy-config bootstrap [pod_name]   # посмотреть bootstrap-конфиг прокси
+istioctl proxy-config bootstrap [pod_name]   # Inspect the proxy bootstrap configuration
 ```
 
-Имя метрики кластера в Envoy: `cluster.[cluster_name].[statistics_name]`. Cluster name в Istio строится из направления трафика, порта, subset (если есть) и имени сервиса:
+Envoy cluster statistics use the form `cluster.[cluster_name].[statistics_name]`. Istio builds the cluster name from traffic direction, port, optional subset and service name.
 ```
 cluster.outbound|8000||backend.default.svc.cluster.local.upstream_cx_total
 ```
 
-Настройка matcher — два варианта:
+Two configuration scopes are available.
 
-1. **Глобально в mesh config** (`proxyStatsMatcher` в IstioOperator):
+1. **Mesh-wide**, with `proxyStatsMatcher` in IstioOperator.
 ```yaml
 apiVersion: install.istio.io/v1alpha1
 kind: IstioOperator
@@ -61,7 +61,7 @@ spec:
           - ".*upstream_cx_.*"
 ```
 
-2. **Per-proxy** через аннотацию `proxy.istio.io/config`:
+2. **Per proxy**, with the `proxy.istio.io/config` annotation.
 ```yaml
 metadata:
   annotations:
@@ -70,23 +70,23 @@ metadata:
         inclusionRegexps:
           - ".*upstream_cx_.*"
 ```
-Для суффикса/префикса — поля `inclusionSuffixes`/`inclusionPrefixes`.
+For suffix or prefix matching, use `inclusionSuffixes` or `inclusionPrefixes`.
 
 ### Service-Level and Control Plane Metrics
-Istio добавляет service-level метрики (latency, traffic, errors, saturation). Пример: `istio_requests_total` — метрика типа **COUNTER** с множеством лейблов (`destination_app`, `response_code`, `source_app`, `connection_security_policy` и т.д.).
+Istio adds service metrics for latency, traffic, errors and saturation. For example, `istio_requests_total` is a **counter** with labels such as `destination_app`, `response_code`, `source_app` and `connection_security_policy`.
 
-Три типа метрик:
+Three common metric types serve different purposes.
 
-- **COUNTER** — монотонно растущее значение (число запросов)
-- **GAUGE** — может расти и убывать (память, CPU, disk space)
-- **HISTOGRAM** — распределение значений по диапазонам (например `istio_request_duration_milliseconds`, суммируется через перцентили)
+- A **counter** increases monotonically between resets, as with a request count.
+- A **gauge** can rise and fall, as with memory use, CPU use or free disk space.
+- A **histogram** groups values into buckets. For example, `istio_request_duration_milliseconds` can be used to estimate latency percentiles.
 
-Метрики и лейблы стандартизированы по mesh — можно сравнивать сервисы и переиспользовать дашборды.
+Standard metric names and labels make it possible to compare services and reuse dashboards.
 
-Control plane тоже эмитит метрики (мониторинг самого Istio): `pilot_total_xds_rejects` (отклонённые XDS-ответы от pilot), `pilot_services` (число известных pilot сервисов), `pilot_xds_push_time` и др. Grafana add-on включает Istio Control Plane Dashboard.
+Control plane metrics include `pilot_total_xds_rejects` for rejected xDS responses, `pilot_services` for known services and `pilot_xds_push_time`. The Grafana add-on includes an Istio Control Plane Dashboard.
 
-### Customizing Service-Level Metrics (ресурс Telemetry)
-**Telemetry** resource включает/выключает генерацию метрик и кастомизирует их измерения (dimensions). Применяется на уровне: mesh, namespace, или отдельный workload.
+### Customizing service metrics with Telemetry
+The **Telemetry** resource controls which metrics to generate and how to label them. It can apply to the entire mesh, a namespace or a specific workload.
 
 ```yaml
 apiVersion: telemetry.istio.io/v1alpha1
@@ -107,15 +107,15 @@ spec:
             request_host:
               value: "request.host"
 ```
-Деплой в `istio-system` → применяется mesh-wide.
+In an installation whose root namespace is `istio-system`, a selector-free policy there applies across the mesh.
 
-### Создание override
+### Creating an override
 
-1. Выбрать метрику (`match.metric`) или использовать `customMetric` (без валидации Istio)
-2. Задать `mode`: `SERVER`, `CLIENT`, или `CLIENT_AND_SERVER` (по умолчанию `CLIENT`) — контролирует, для inbound/outbound/обоих модифицируется метрика
-3. Задать `tagOverrides` — ключ = имя лейбла, значение = CEL-выражение (доступны все атрибуты Envoy). `operation` (по умолчанию `UPSERT`) — добавить/обновить или `REMOVE`
+1. Select the metric with `match.metric` or specify a `customMetric` without Istio's built-in name validation.
+2. Set `mode` to `SERVER`, `CLIENT` or `CLIENT_AND_SERVER` for inbound, outbound or both directions.
+3. Use `tagOverrides` with a label name and a CEL expression over Envoy attributes. The default `UPSERT` adds or updates a tag. Use `REMOVE` to delete it.
 
-Пример удаления лейблов:
+The following example removes labels.
 ```yaml
 apiVersion: telemetry.istio.io/v1alpha1
 kind: Telemetry
@@ -134,30 +134,30 @@ spec:
             request_protocol:
               operation: REMOVE
 ```
-> На namespace/mesh/workload может быть только **один** Telemetry resource — все изменения метрик нужно объединять в одном ресурсе.
+> Consolidate overrides at each scope. Avoid overlapping Telemetry resources selecting the same workload or multiple selector-free policies in a namespace.
 
 ### Upstream and Downstream Peers
-В значениях/выражениях можно использовать стандартные атрибуты Envoy peer metadata (имя пода, namespace, лейблы, workload name, версия Istio) с префиксом `upstream_peer` (outbound) или `downstream_peer` (inbound).
+Expressions can reference peer metadata such as pod name, namespace, labels, workload name and Istio version. Use `upstream_peer` for outbound and `downstream_peer` for inbound traffic.
 
-При вызове Pod A → Pod B: с точки зрения прокси Pod A — upstream-метаданные относятся к Pod B; с точки зрения прокси Pod B — наоборот. Атрибут `reporter` показывает, какой прокси репортит метрику: `source` (Pod A) или `destination` (Pod B).
+For a call from pod A to pod B, the proxy in A sees B as its upstream peer. The proxy in B sees A as its downstream peer. The `reporter` label distinguishes `source` (A) from `destination` (B).
 
 ### Envoy's Administrative UI
-Каждый Envoy-прокси предоставляет админ UI со статистикой:
+Each Envoy proxy offers an administrative interface with statistics.
 ```
 istioctl dashboard proxy [pod-name].[pod-namespace]
 ```
-Статистика доступна на эндпоинтах `/stats` и `/stats/prometheus`.
+Statistics are available at `/stats` and `/stats/prometheus`.
 
 ## Distributed Tracing
 
-Позволяет отследить запрос от входа в mesh через несколько микросервисов до финального назначения — понимание задержек (latency).
+A distributed trace follows a request through several microservices so you can identify where latency accumulates.
 
-Основано на возможностях tracing Envoy. При инициации запроса Envoy генерирует уникальный ID и передаёт его через заголовок `x-request-id` между сервисами. Поддерживаемые бэкенды: Zipkin, Jaeger, Lightstep, OpenCensus Agent.
+Envoy can generate an identifier for a request and propagate it in `x-request-id`. The course discusses integrations including Zipkin, Jaeger, Lightstep and the OpenCensus Agent.
 
-### Propagation заголовков
-Чтобы связать спаны разных прокси в единый трейс, каждое приложение должно собирать заголовки входящего запроса и прикреплять их к исходящим запросам (получающий прокси поймёт, что это часть существующего трейса).
+### Propagating trace headers
+For spans from different proxies to form one trace, each application must carry the incoming trace context into its outgoing calls. This lets the next proxy continue the same trace.
 
-Все приложения должны прокидывать `x-request-id`. Zipkin/Jaeger/OpenCensus Agent/Stackdriver используют формат B3 multi-header:
+Propagate `x-request-id` and the headers expected by the configured tracer. The Zipkin, Jaeger, OpenCensus Agent and Stackdriver examples use B3 multiple headers.
 
 - `x-b3-traceid`
 - `x-b3-spanid`
@@ -165,10 +165,10 @@ istioctl dashboard proxy [pod-name].[pod-namespace]
 - `x-b3-sampled`
 - `x-b3-flags`
 
-Другие бэкенды (Datadog, Lightstep) требуют других заголовков (иногда обрабатывается клиентскими библиотеками автоматически).
+Other integrations such as Datadog and Lightstep use different headers. Some client libraries propagate them automatically.
 
 ### Customizing Distributed Tracing
-Настройка extension provider через IstioOperator (при установке с нуля):
+For a new installation, declare an extension provider in IstioOperator.
 ```yaml
 apiVersion: install.istio.io/v1alpha1
 kind: IstioOperator
@@ -183,9 +183,9 @@ spec:
           service: zipkin.istio-system.svc.cluster.local
           port: 9411
 ```
-Для существующей установки — редактировать ConfigMap `istio` (namespace `istio-system`), секция `extensionProviders`.
+For an existing installation, the example configures `extensionProviders` in the `istio` ConfigMap in `istio-system`.
 
-Настройка через Telemetry resource — sampling rate, custom tags:
+Use Telemetry to configure sampling and custom tags.
 ```yaml
 apiVersion: telemetry.istio.io/v1alpha1
 kind: Telemetry
@@ -209,19 +209,19 @@ spec:
             name: PYTHON_VERSION
       randomSamplingPercentage: 100
 ```
-`randomSamplingPercentage: 100` — все запросы репортятся в tracing backend. Теги: литерал, значение из заголовка (с дефолтом), значение из переменной окружения (если не задана — тег не добавляется). Направление трафика для tracing-конфигурации — `CLIENT`, `SERVER` или `CLIENT_AND_SERVER`.
+In this example `randomSamplingPercentage: 100` selects every request for tracing. Tag values can be literals, request headers with a fallback or environment variables. A missing variable can leave the tag unset. Select traffic direction with `CLIENT`, `SERVER` or `CLIENT_AND_SERVER`.
 
 ## Logs
 
-Самый простой вид телеметрии — **Envoy access logging**. Логи пишутся в stdout контейнера `istio-proxy`, смотрятся через `kubectl logs`.
+**Envoy access logging** writes entries to standard output in the `istio-proxy` container. Read them with `kubectl logs`.
 
-Пример строки лога (Bookinfo):
+Here is an example entry from Bookinfo.
 ```
 [2024-01-25T23:00:43.001Z] "GET / HTTP/1.1" 200 - via_upstream - "-" 0 1683 3 2 "-" "curl/8.2.1" "0781918d-2349-9de7-b154-28e03d4c2224" "productpage:9080" "10.244.0.15:9080" inbound|9080|| 127.0.0.6:50011 10.244.0.15:9080 10.244.0.18:39774 outbound_.9080_._.productpage.default.svc.cluster.local default
 ```
-Формат конфигурируется через шаблон с плейсхолдерами (`%START_TIME%`, `%RESPONSE_CODE%`, `%DURATION%` и т.д.).
+Configure the log format with a template containing placeholders such as `%START_TIME%`, `%RESPONSE_CODE%` and `%DURATION%`.
 
-При дефолтном профиле установки access logging нужно **явно включить** через Telemetry:
+With the default profile in these notes, enable access logging explicitly through Telemetry.
 ```yaml
 apiVersion: telemetry.istio.io/v1alpha1
 kind: Telemetry
@@ -233,7 +233,7 @@ spec:
     - providers:
         - name: envoy
 ```
-Можно фильтровать логи через CEL-выражения:
+CEL expressions can filter log entries.
 ```yaml
 spec:
   accessLogging:
@@ -250,7 +250,7 @@ spec:
 - `envoyTcpAls` — Envoy TCP access logging service
 - `envoyOtelAls` — Envoy OpenTelemetry access logging service
 
-Конфигурируются в IstioOperator (`meshConfig.extensionProviders`) или через ConfigMap `istio`:
+Define the provider in `meshConfig.extensionProviders` in IstioOperator or through the `istio` ConfigMap.
 ```yaml
 meshConfig:
   extensionProviders:
@@ -260,7 +260,7 @@ meshConfig:
         logFormat:
           text: "%RESPONSE_CODE%:path=%REQ(:path)%"
 ```
-Референс провайдера в Telemetry с доп. настройками (например, фильтр только 404):
+Reference the provider in Telemetry. This example keeps only 404 responses.
 ```yaml
 apiVersion: telemetry.istio.io/v1alpha1
 kind: Telemetry
@@ -276,15 +276,15 @@ spec:
 ```
 
 ## Lab Exercise
-**Lab 7. Observing Traffic in Prometheus, Grafana, Jaeger, and Kiali** — PDF-задание на портале.
+**Lab 7. Observing Traffic in Prometheus, Grafana, Jaeger, and Kiali** is a PDF exercise on the course portal.
 
 ## Chapter Summary
-После главы нужно уметь:
+You should now be able to
 
-- Объяснять, как собираются метрики в Istio, и какие инструменты в этом участвуют
-- Кастомизировать метрики под свои нужды
-- Понимать концепцию distributed tracing
-- Использовать Telemetry resource для кастомизации метрик
+- explain how Istio collects metrics and which tools it uses
+- customize metrics for an application
+- explain distributed tracing
+- adjust metrics with the Telemetry resource.
 
 ## Knowledge Check
-Необязательный квиз для самопроверки — пройти интерактивно на портале.
+Complete the optional knowledge check independently on the course portal.

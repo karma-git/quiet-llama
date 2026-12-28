@@ -22,6 +22,9 @@ git init -q --bare -b master "$wiki"
 git init -q -b master "$temp/seed"
 echo 'Quiet Llama' > "$temp/seed/Home.md"
 echo 'Local notes' > "$temp/seed/Other.md"
+# A previous build may have published the same guide under an older name.
+python3 -B docs/wiki.py --output "$temp/old"
+cp "$temp/old/Users.md" "$temp/seed/Old-Users.md"
 git -C "$temp/seed" add -A
 git -C "$temp/seed" commit -qm 'Initial Home'
 git -C "$temp/seed" push -q "$wiki" HEAD
@@ -45,18 +48,20 @@ test "$(commits)" = 2
 
 git clone -q "$wiki" "$temp/check"
 grep -Fxq 'Local notes' "$temp/check/Other.md"
-grep -Fq 'wiki/RU-Users' "$temp/check/Home.md"
+grep -Fq 'wiki/Users' "$temp/check/Home.md"
 test -f "$temp/check/_Sidebar.md"
+test -f "$temp/check/Users.md"
+test ! -e "$temp/check/Old-Users.md"
 python3 -B docs/wiki.py --output "$temp/check"
 test -z "$(git -C "$temp/check" status --porcelain)"
 
-echo 'Manual change' >> "$temp/check/RU-Users.md"
+echo 'Manual change' >> "$temp/check/Users.md"
 git -C "$temp/check" commit -qam 'Manual edit'
 git -C "$temp/check" push -q origin HEAD
 if sync_wiki > "$temp/conflict.log" 2>&1; then
   echo 'Expected a manual edit to block publication.' >&2
   exit 1
 fi
-grep -Fq 'Unmanaged or edited page RU-Users.md' "$temp/conflict.log"
+grep -Fq 'Unmanaged or edited page Users.md' "$temp/conflict.log"
 test "$(commits)" = 3
 echo 'Verified Git publication, stale builds, idempotency and manual edits.'

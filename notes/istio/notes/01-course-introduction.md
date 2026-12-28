@@ -4,43 +4,43 @@
 
 ### Course Overview, Objectives, and Assessment
 
-Инструктор: Peter Jausovec.
+Peter Jausovec introduces the course.
 
-К концу курса вы сможете:
+The main learning goals are to
 
-- Настраивать опции установки и устанавливать Istio на Kubernetes-кластер
-- Использовать Gateway API для настройки и деплоя gateway, управления North-South трафиком
-- Управлять East-West трафиком с помощью ресурсов Istio
-- Использовать circuit breaker и другие механизмы resiliency
-- Наблюдать за телеметрией service mesh
-- Настраивать политики безопасности, понимая security-концепции
-- Различать архитектуру sidecar mesh и ambient mode
-- Обновлять Istio service mesh
-- Расширять функциональность через Wasm
-- Использовать Istio CLI для troubleshooting и отладки
+- choose installation options and install Istio on Kubernetes
+- deploy a gateway with the Gateway API and manage north–south traffic
+- manage east–west traffic with Istio resources
+- configure circuit breaking and other resilience mechanisms
+- observe mesh telemetry
+- choose and configure security policies
+- compare the sidecar and ambient architectures
+- upgrade Istio
+- extend the mesh with Wasm
+- troubleshoot and debug using the Istio CLI.
 
-Курс рассчитан примерно на 20–25 часов. Доступ — 12 месяцев с даты регистрации (или до истечения подписки).
+When I took the course, the estimated workload was 20–25 hours. Access lasted 12 months from registration or until the subscription expired.
 
-В конце каждой главы — knowledge check вопросы (не оцениваются, для закрепления). В конце курса — финальный экзамен, порог сдачи 70%.
+Chapters ended with ungraded knowledge checks. The final exam had a passing score of 70%.
 
 ### Course Details and System Requirements
-Аудитория курса, требования к знаниям/навыкам, программному окружению и лабораторной среде (детали были свёрнуты в аккордеоне на сайте — не разворачивались).
+The course page listed the target audience, prerequisites, software and lab environment. I left those details collapsed while taking notes.
 
 ### Course Support and Other Resources
-Форум поддержки, клиентская поддержка по вопросам регистрации/аккаунта LF, информация об авторских правах и использовании контента.
+The course linked to a support forum, Linux Foundation registration and account support, and guidance on copyright and permitted use of materials.
 
 ### Meet Your Instructors
 
-**Peter Jausovec** — Principal Platform Advocate в Solo.io. 15+ лет опыта в разработке ПО, от QA до software engineering и лидерства в tech-командах. Работает с cloud native проектами, автор воркшопов по Envoy и Istio. Автор книги "Cloud Native: Using Containers, Functions, and Data to Build Next-Generation Applications".
+**Peter Jausovec** was introduced as Principal Platform Advocate at Solo.io. His background spans more than 15 years in QA, software engineering and technical leadership. He has developed workshops on Envoy and Istio and written a book on cloud-native applications.
 
-**Eitan Suez** — Technical Marketing Manager в Solo.io. Публикует технический контент по cloud-native (Istio, kgateway). Участвовал в создании экзамена Istio Certified Associate (ICA) как индустриального сертификата Linux Foundation. Ранее — технический инструктор в VMware и Pivotal (Spring, Cloud Foundry, Kubernetes), Principal consultant в ThoughtWorks.
+**Eitan Suez** was introduced as Technical Marketing Manager at Solo.io. He writes about Istio and kgateway and helped develop the Linux Foundation's Istio Certified Associate (ICA) exam. Earlier roles included technical instruction at VMware and Pivotal and consulting at ThoughtWorks.
 
 ## Linux Foundation Overview
 
-**Linux Foundation** — ведущая площадка для коллаборации над open source ПО, железом, стандартами и данными. Проекты LF критичны для мировой инфраструктуры: Linux, Kubernetes, Node.js, ONAP, PyTorch, RISC-V, SPDX, OpenChain и др.
+**Linux Foundation** brings people together to build open source software, hardware, standards and data projects. Examples include Linux, Kubernetes, Node.js, ONAP, PyTorch, RISC-V, SPDX and OpenChain.
 
-**CNCF (Cloud Native Computing Foundation)** — открытый софтверный фонд под эгидой Linux Foundation, продвигает cloud native computing. Cloud native стек разворачивает приложения как микросервисы в контейнерах с динамическим оркестрированием. Вендоронейтральный дом для быстрорастущих проектов на GitHub — Kubernetes, Prometheus, Envoy.
+**CNCF (Cloud Native Computing Foundation)** is part of the Linux Foundation. It provides a vendor-neutral home for projects such as Kubernetes, Prometheus and Envoy. A typical cloud-native stack runs microservices in dynamically orchestrated containers.
 
-**Linux Foundation Events** — более 85 000 участников open source сообщества ежегодно на мероприятиях LF: maintainers, разработчики, архитекторы, infra-менеджеры, sysadmin'ы и лидеры open source program offices.
+**Linux Foundation Events** brought together over 85,000 community members a year according to the course overview. Attendees included maintainers, developers, architects, infrastructure managers, system administrators and open source program office leaders.
 
-**Linux Foundation Education** — работает с экспертами-инструкторами и опытными open source разработчиками, создавая курсы для любого уровня подготовки и сертификационные экзамены.
+**Linux Foundation Education** works with instructors and experienced open source contributors to design courses for different experience levels and develop certification exams.

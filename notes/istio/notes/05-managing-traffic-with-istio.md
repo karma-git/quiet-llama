@@ -1,28 +1,28 @@
 # 05. Managing Traffic with Istio
 
-## Обзор главы
-East-West трафик — трафик между сервисами внутри mesh. Разбираются ресурсы для маршрутизации трафика: subset'ы, HTTP matching, rewrite/redirect, weight-based routing, mirroring, заголовки, TLS/TCP matching, DestinationRule, ServiceEntry.
+## Chapter overview
+East–west traffic travels between services inside the mesh. This chapter covers subsets, HTTP matching, rewrites, redirects, weighted routing, mirroring, header manipulation, TLS and TCP routing, DestinationRule and ServiceEntry.
 
-К концу главы нужно уметь:
+The main goals are to
 
-- Объяснять роль VirtualService в маршрутизации трафика
-- Реализовывать маршрутизацию через subset'ы
-- Настраивать HTTP traffic matching, rewrites, CORS policies
-- Реализовывать weight-based routing и traffic mirroring
-- Манипулировать заголовками запроса/ответа
-- Маршрутизировать TLS/HTTPS и TCP трафик
-- Определять политики через DestinationRule
-- Управлять внешними сервисами через ServiceEntry
+- explain routing in a VirtualService
+- implement routing with subsets
+- configure HTTP matching, rewrites and CORS policies
+- implement weighted routing and mirroring
+- modify request and response headers
+- route TLS, HTTPS and TCP traffic
+- define policies in a DestinationRule
+- register external services with ServiceEntry.
 
 ## Traffic Management Resources
 
 ### VirtualService Resource
-**VirtualService** — ресурс, где настраиваются правила маршрутизации трафика: к какому destination направлять трафик для конкретного host. Можно маршрутизировать напрямую или матчить по HTTP-атрибутам (пути, заголовки, методы) и направлять по результату матчинга.
+A **VirtualService** defines where to send traffic for a host. It can forward requests directly or select destinations according to HTTP attributes such as paths, headers or methods.
 
-Направлять можно к отдельным Kubernetes Services или к **subsets** (логическим срезам) одного Service — типичный сценарий: A/B тестирование, canary rollout, роутинг между версиями сервиса.
+Destinations can be separate Kubernetes Services or **subsets** of the same Service. Typical uses include A/B testing, canary rollouts and routing between versions.
 
-### Проблема версионирования через отдельные Service
-Наивный подход — создать `backend-v2.default.svc.cluster.local` как отдельный Service — требует хардкодить логику выбора версии на фронтенде (пересборка/редеплой кода).
+### A separate Service for each version
+Adding a Service such as `backend-v2.default.svc.cluster.local` can put version selection in the frontend. Changing versions may then require rebuilding and redeploying that application.
 
 ```mermaid
 flowchart TB
@@ -33,17 +33,17 @@ flowchart TB
         SVC1 --> P1["Pod v1"]
         SVC1 --> P1b["Pod v1"]
         SVC2 --> P2["Pod v2"]
-        FE -.->|"backend-v1.default.svc.cluster.local\n❌ требует правок фронтенда"| SVC1
+        FE -.->|"backend-v1.default.svc.cluster.local\nRequires frontend changes"| SVC1
         FE -.->|"backend-v2.default.svc.cluster.local\n❌"| SVC2
     end
 ```
 
-### Subsets — решение
-**Subset** представляет отдельный Kubernetes Deployment одного и того же сервиса. FQDN Service остаётся общим (`backend.svc.cluster.local`), а различие — в лейблах селектора.
+### Routing with subsets
+A **subset** selects a group of endpoints, such as a particular Deployment of a service. Clients can keep using the same Service name. Labels distinguish versions.
 
-Версионно-независимый Service использует общий лейбл (`app: backend`), объединяющий поды из всех Deployment'ов. Subset'ы (`v1`, `v2`) добавляют дополнительный лейбл (`version: v1`/`v2`), который в сочетании с общим лейблом Service уникально таргетирует поды конкретного Deployment'а.
+The shared Service selects pods across Deployments using `app: backend`. Subsets `v1` and `v2` add a label such as `version: v1` or `version: v2` to select pods from a specific Deployment.
 
-### DestinationRule — где определяются subsets
+### Defining subsets in a DestinationRule
 ```yaml
 apiVersion: networking.istio.io/v1beta1
 kind: DestinationRule
@@ -59,7 +59,7 @@ spec:
       labels:
         version: v2
 ```
-Маршрутизация на subset в VirtualService:
+The VirtualService can then select a subset.
 ```yaml
 apiVersion: networking.istio.io/v1alpha3
 kind: VirtualService
@@ -79,7 +79,7 @@ spec:
 
 ## HTTP Traffic Matching
 
-VirtualService позволяет матчить входящие запросы по атрибутам и направлять согласно результату:
+A VirtualService can inspect incoming request attributes to choose a route.
 ```yaml
 http:
   - match:
@@ -93,29 +93,29 @@ http:
             number: 5000
 ```
 
-Атрибуты для матчинга (Table 5.1):
+Table 5.1 summarizes the available match attributes.
 
-| Атрибут | Описание |
+| Attribute | Meaning |
 |---|---|
-| `scheme` | Case-sensitive матч HTTP-схемы (http/https) |
-| `method` | Case-sensitive матч HTTP-метода (GET, POST, DELETE...) |
-| `authority` | Case-sensitive матч HTTP authority pseudo-header |
-| `headers` | Матч по значению заголовка. Пустое значение `{}` — проверка наличия заголовка |
-| `withoutHeaders` | Инверсия `headers` |
-| `port` | Матч по порту хоста |
-| `sourceLabels` | Матч по лейблам source workload |
-| `gateways` | Матч по именам gateway, где применяются правила |
-| `queryParams` | Матч по query-параметрам |
-| `sourceNamespace` | Матч по namespace источника запроса |
+| `scheme` | Case-sensitive HTTP scheme such as http or https |
+| `method` | Case-sensitive HTTP method such as GET, POST or DELETE |
+| `authority` | Case-sensitive HTTP authority pseudo-header |
+| `headers` | Match a header value. Use `{}` to check for presence |
+| `withoutHeaders` | Inverse header condition |
+| `port` | Host port |
+| `sourceLabels` | Labels of the source workload |
+| `gateways` | Gateways where the rule applies |
+| `queryParams` | Query parameters |
+| `sourceNamespace` | Namespace of the request source |
 
-Способы матчинга URI:
+Choose the URI matching method according to the required precision.
 
-- **prefix** — совпадение по префиксу (`/api/v1` матчит `/api/v1/helloworld`, но не `/helloworld/api/v1`)
-- **exact** — точное совпадение (`/api/v1` НЕ матчит `/api/v1/helloworld`)
-- **regex** — регулярное выражение, самый гибкий вариант; также `ignoreUriCase: true` для case-insensitive матчинга по URI
+- **prefix** accepts paths that start with the supplied text. For `/api/v1` this includes `/api/v1/helloworld` and excludes `/helloworld/api/v1`.
+- **exact** requires the full path to match. A request to `/api/v1/helloworld` fails an exact match for `/api/v1`.
+- **regex** accepts a regular expression. The `ignoreUriCase: true` option applies to case-insensitive exact and prefix URI matches.
 
-### Fallback (else-ветка)
-Без fallback-маршрута несовпавший запрос получает HTTP 404. Fallback — второй `route` без `match`, добавленный ниже по списку (правила внутри одного VirtualService обрабатываются по порядку сверху вниз):
+### Fallback route
+Without a matching route the request can receive HTTP 404. Add a final route without a `match` clause. Within one VirtualService, the first matching rule wins.
 ```yaml
 http:
   - match:
@@ -131,12 +131,12 @@ http:
           host: fallback.default.svc.cluster.local
           port: { number: 3000 }
 ```
-> Если несколько VirtualService конфигурируют один и тот же host, Istio мержит правила, но порядок недетерминирован — на него нельзя полагаться.
+> If Istio merges routes from several VirtualServices for a host, avoid relying on the relative order of rules from different resources.
 
 ## HTTP Rewrites and Redirects
 
 ### rewrite (uri)
-Переписывает URI перед пересылкой запроса:
+Rewrite the URI before forwarding the request.
 ```yaml
 http:
   - match:
@@ -151,7 +151,7 @@ http:
 ```
 
 ### uriRegexRewrite
-Более сложный rewrite через regex capture groups:
+Capture groups support more complex rewrites.
 ```yaml
 http:
   - match:
@@ -177,12 +177,12 @@ http:
       uri: /login
       authority: login.prod.svc.cluster.local
 ```
-Дополнительные поля redirect: `port`/`derivePort` (`FROM_PROTOCOL_DEFAULT` — 80/443 по протоколу, `FROM_REQUEST_PORT` — порт запроса), `scheme` (переопределение http/https), `redirectCode` (по умолчанию 301).
+Other redirect options include `port`, `derivePort`, `scheme` and `redirectCode`. Use `FROM_PROTOCOL_DEFAULT` for the protocol's usual port (80 or 443) or `FROM_REQUEST_PORT` for the incoming request port. The default redirect code is 301.
 
 ### CORS Policy (`corsPolicy`)
-Настраивается на уровне destination:
+The route's `corsPolicy` determines the CORS response headers.
 
-| Поле | CORS-заголовок |
+| Field | CORS header |
 |---|---|
 | `allowOrigins` (prefix/exact/regex) | `Access-Control-Allow-Origin` |
 | `allowMethods` | `Access-Control-Allow-Methods` |
@@ -191,27 +191,27 @@ http:
 | `maxAge` | `Access-Control-Max-Age` |
 | `allowCredentials` | `Access-Control-Allow-Credentials` |
 
-### AND/OR семантика в match
+### Combining conditions with AND and OR
 
-- **OR** — два отдельных элемента списка под `match` (каждый начинается с `-`)
-- **AND** — оба условия внутри одного элемента списка
+- **OR** uses separate entries under `match`, each with its own leading dash.
+- **AND** puts both conditions in the same list entry.
 
 ```yaml
-# OR: uri ИЛИ headers
+# OR between uri and headers
 match:
   - uri: { prefix: "/api/v1" }
   - headers: { x-user: { exact: ricky } }
 
-# AND: uri И headers одновременно
+# AND between uri and headers
 match:
   - uri: { prefix: "/api/v1" }
     headers: { x-user: { exact: ricky } }
 ```
-Несколько блоков `match` в списке всегда работают по OR-семантике; правила обрабатываются по порядку, срабатывает первое истинное.
+Multiple match entries are alternatives. Istio evaluates the rules in order and uses the first match.
 
 ## Weight-based Routing
 
-Разделение трафика по весам между destination'ами (без subset'ов):
+This example distributes traffic between destinations by weight without defining subsets.
 ```yaml
 http:
   - route:
@@ -222,10 +222,10 @@ http:
           host: another-service.prod.svc.cluster.local
           weight: 10
 ```
-Istio вычисляет процент как `weight / сумма всех весов` (два destination с весом 1 каждый → по 50%). Используется для canary deployments.
+Each share is `weight / sum of all weights`. Two destinations with weight 1 each receive about 50% of requests. This is useful for canary deployments.
 
 ### Traffic Mirroring
-Дублирует входящий запрос и отправляет его в mirrored-сервис — тестирование на production-трафике без влияния на продакшн:
+Mirroring sends a copy of a request to another service and discards the mirrored response. It can test a new version on live traffic. Ensure that the secondary service can safely process the copied requests, including any writes.
 ```yaml
 http:
   - route:
@@ -239,15 +239,15 @@ http:
         percentage:
           value: 50
 ```
-В логах Envoy у mirrored-сервиса hostname получает суффикс `-shadow` (например `backend.default.svc.cluster.local-shadow`).
+The mirrored service's Envoy logs show a hostname with the `-shadow` suffix, such as `backend.default.svc.cluster.local-shadow`.
 
 ## Manipulating Headers
 
-Управление заголовками запроса/ответа на двух уровнях — глобально (VirtualService) и на уровне отдельного route/destination:
+Modify request and response headers for an entire HTTP route or for a specific destination.
 
-- **set** — перезаписывает значение заголовка, если он уже есть
-- **add** — добавляет значение (comma-separated список, если заголовок уже существует)
-- **remove** — удаляет заголовок
+- **set** replaces an existing value.
+- **add** appends a value, resulting in a comma-separated list when the header already exists.
+- **remove** deletes a header.
 
 ```yaml
 http:
@@ -284,7 +284,7 @@ http:
 
 ## TLS/HTTPS and TCP Traffic Matching
 
-Помимо HTTP, Istio маршрутизирует TLS/HTTPS (`tls` поле) и TCP (`tcp` поле) трафик. Типичный сценарий — матч по порту + SNI host для нетерминированного TLS:
+Istio also supports TLS and HTTPS routing through `tls` and raw TCP routing through `tcp`. For a TLS connection that passes through the gateway, a typical rule matches the port and SNI hostname.
 ```yaml
 apiVersion: networking.istio.io/v1alpha3
 kind: VirtualService
@@ -305,42 +305,42 @@ spec:
             host: payments.default.svc.cluster.local
 ```
 
-Атрибуты матчинга TLS/HTTPS и TCP (Table 5.4):
+Table 5.4 lists match attributes for TLS, HTTPS and TCP.
 
-| Атрибут | Описание |
+| Attribute | Meaning |
 |---|---|
-| `sniHosts` | Список SNI для матча (не для TCP-правил). SNI host должен быть подмножеством host в VirtualService |
-| `destinationSubnets` | Матч по IPv4/IPv6 адресам назначения |
-| `port` | Матч по порту |
-| `sourceLabels` | Матч по лейблам source workload |
-| `gateways` | Матч по именам gateway |
-| `sourceNamespace` | Матч по namespace источника |
+| `sniHosts` | SNI names for TLS rules. They must fall within the hosts of the VirtualService |
+| `destinationSubnets` | Destination IPv4 or IPv6 addresses and ranges |
+| `port` | Destination port |
+| `sourceLabels` | Source workload labels |
+| `gateways` | Gateway names |
+| `sourceNamespace` | Source namespace |
 
 ## Destination Rules
 
-**DestinationRule** определяет политики, применяемые к трафику **после** маршрутизации (в отличие от VirtualService, который решает, куда маршрутизировать). Настраивает: load balancing, connection pool size, outlier detection, circuit breaking и т.д.
+A VirtualService chooses the destination. A **DestinationRule** sets policies for traffic **after** that choice. These include load balancing, connection pools, outlier detection and circuit breaking.
 
-Как и VirtualService, использует `host`, но также вводит **workload selector** (лейблы для выбора конкретного набора подов/VM) — селекторы не работают между namespace.
+A DestinationRule has a `host` and can use a **workload selector** to limit the scope to labeled pods or VMs. These selectors apply within their own namespace.
 
 ### Traffic Policies (`trafficPolicy`)
-Управляет:
+The policy can configure the following settings.
 
-- Алгоритмами балансировки нагрузки
-- Настройками connection pool
+- Load-balancing algorithms
+- Connection pools
 - Outlier detection
-- TLS-настройками
+- TLS settings
 - Tunneling settings
 
-Настраивается глобально по host или с переопределением на уровне порта.
+A policy can cover the entire host and provide overrides for individual ports.
 
-Четыре алгоритма балансировки (дефолт — **Least Request**):
+The four algorithms covered in these notes use **Least Request** as the default.
 
-- **Least Request** — выбор эндпоинта с наименьшим числом активных запросов
-- **Random** — случайный выбор
-- **Round Robin** — по кругу
-- **Passthrough** — прямой проброс без балансировки
+- **Least Request** favors endpoints with fewer active requests.
+- **Random** chooses an endpoint at random.
+- **Round Robin** cycles through endpoints.
+- **Passthrough** forwards directly without balancing.
 
-Для Least Request и Round Robin — опция `warmupDurationSecs`: новые эндпоинты держатся в "разогревочном" режиме, трафик на них увеличивается постепенно (использует slow start Envoy).
+With Least Request and Round Robin, `warmupDurationSecs` lets a new endpoint receive a gradually increasing share of traffic through Envoy's slow start.
 
 ```yaml
 apiVersion: networking.istio.io/v1alpha3
@@ -357,9 +357,9 @@ spec:
 
 ## External Services (ServiceEntry)
 
-`outboundTrafficPolicy.mode` по умолчанию `ALLOW_ANY` — sidecar'ы могут обращаться к любым сервисам вне service registry Istio (вне mesh). При `REGISTRY_ONLY` — доступ к хостам без записи в registry блокируется.
+With the default `outboundTrafficPolicy.mode` of `ALLOW_ANY`, sidecars can connect to services outside the Istio registry. With `REGISTRY_ONLY`, the proxy blocks unknown destinations. Additional network controls may be needed to enforce egress policy.
 
-**ServiceEntry** делает внешний сервис частью mesh — добавляет hostname в service registry, позволяет использовать его в DestinationRule, VirtualService и других CRD.
+A **ServiceEntry** adds a hostname to the service registry so that DestinationRule, VirtualService and other resources can refer to an external service.
 
 ```yaml
 apiVersion: networking.istio.io/v1alpha3
@@ -377,10 +377,10 @@ spec:
       protocol: TLS
 ```
 
-- `location`: `MESH_EXTERNAL` (снаружи mesh, mTLS отключён — обычно нет sidecar) или `MESH_INTERNAL` (внутри mesh)
-- `resolution`: `DNS` (без явных эндпоинтов) или `STATIC` (с явно заданными эндпоинтами)
+- `location` distinguishes `MESH_EXTERNAL` (typically outside Istio mTLS) from `MESH_INTERNAL`.
+- `resolution` selects discovery through `DNS` or explicit endpoints through `STATIC`.
 
-Пример со статическими эндпоинтами (например, набор MongoDB инстансов) и CIDR-диапазоном адресов:
+This example uses a virtual address range and static endpoints, such as a group of MongoDB instances.
 ```yaml
 apiVersion: networking.istio.io/v1beta1
 kind: ServiceEntry
@@ -388,9 +388,9 @@ metadata:
   name: external-svc-db
 spec:
   hosts:
-    - mydb.somedomain   # не используется
+    - mydb.somedomain   # unused in this example
   addresses:
-    - 192.192.192.192/24   # VIP-диапазон
+    - 192.192.192.192/24   # VIP range
   ports:
     - number: 27018
       name: mongodb
@@ -403,16 +403,16 @@ spec:
 ```
 
 ## Lab Exercise
-**LAB 5. Matching and Routing Traffic Between Services** — PDF-задание на портале.
+**Lab 5. Matching and Routing Traffic Between Services** is a PDF exercise on the course portal.
 
 ## Chapter Summary
-После главы нужно уметь:
+You should now be able to
 
-- Объяснять роль VirtualService в маршрутизации трафика Istio
-- Реализовывать HTTP traffic matching, rewrites, weight-based routing, traffic mirroring
-- Манипулировать заголовками запроса/ответа
-- Определять политики через DestinationRule
-- Управлять внешними сервисами через ServiceEntry
+- explain how a VirtualService selects a destination
+- implement HTTP matching, rewrites, weighted routing and traffic mirroring
+- modify request and response headers
+- define policies with DestinationRule
+- register external services with ServiceEntry.
 
 ## Knowledge Check
-Необязательный квиз для самопроверки — пройти интерактивно на портале.
+Complete the optional knowledge check independently on the course portal.

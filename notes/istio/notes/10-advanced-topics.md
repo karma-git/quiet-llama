@@ -1,104 +1,104 @@
 # 10. Advanced Topics
 
-## Обзор главы
-Продвинутые темы: строительные блоки Envoy, апгрейд mesh, workload'ы на VM, multi-cluster/multi-mesh деплойменты, WasmPlugins.
+## Chapter overview
+This chapter covers Envoy's building blocks, mesh upgrades, virtual machine workloads, multi-cluster and multi-mesh deployments, and Wasm plugins.
 
-К концу главы нужно уметь:
+The main goals are to
 
-- Описывать базовые строительные блоки Envoy
-- Апгрейдить Istio через canary upgrades
-- Интегрировать workload'ы на VM в Istio
-- Объяснять multi-cluster деплойменты
-- Объяснять WasmPlugins
+- describe the main components of Envoy
+- upgrade Istio with a canary rollout
+- integrate VM workloads into Istio
+- explain multi-cluster deployments
+- describe Wasm plugins.
 
 ## Envoy Basics
 
-Четыре базовых строительных блока Envoy:
+Envoy has four basic building blocks.
 
 1. **Listeners**
 2. **Routes**
 3. **Clusters**
 4. **Endpoints**
 
-Запрос приходит на listener → проходит через routing rules (routes) → отправляется в cluster (логическая группа эндпоинтов) → попадает на endpoint (реальный IP назначения).
+A request reaches a listener, follows a route, goes to a cluster (a logical group of endpoints), then reaches a specific endpoint at its destination address.
 
 ### Listeners
-Именованные сетевые локации (IP+порт или Unix Domain Socket путь), на которых Envoy слушает соединения. Каждый listener может иметь один или несколько **filter chains** (коллекция фильтров — TLS-фильтр, аутентификация, rate limit и т.д.). Различают listener filters, network filters, HTTP filters.
+A listener is a named address where Envoy accepts connections, such as an IP and port or a Unix domain socket path. It can have multiple **filter chains** for tasks like TLS, authentication and rate limiting. Envoy distinguishes listener, network and HTTP filters.
 
-Несколько filter chain выбираются по входящим пакетам (аналог if-else) — например, реализация permissive mode: на основе метаданных listener filter пакеты направляются в TLS-специфичную или plaintext-специфичную filter chain.
+Connection metadata helps select the right filter chain. In permissive mode, for example, listener filters identify the traffic and select the TLS or plaintext chain.
 
-Для HTTP-трафика ключевой фильтр — **HTTP Connection Manager (HCM)**, network filter, транслирующий сырые байты в HTTP-сообщения. Здесь Envoy делает роутинг, собирает статистику, пишет access log. Внутри HCM конфигурируются HTTP filters; последний фильтр в списке обязан быть **router filter** — маршрутизирует трафик в upstream cluster согласно секции routes.
+For HTTP, the **HTTP Connection Manager (HCM)** is a network filter that converts bytes into HTTP messages. It handles routing, statistics and access logs. The typical HCM chain ends with the **router filter**, which sends the request to the upstream cluster chosen by the route.
 
 ### Routes
-Функционально аналогичны routing-конфигурации VirtualService: матчинг по hostname (в Envoy — "domains"), HTTP-атрибутам (paths, headers), weighted routing, redirect и т.д. Любая routing-конфигурация Istio реализуется в секции routes конфигурации Envoy.
+Envoy routes implement the behavior described in a VirtualService. They can match hostnames (domains), paths and headers, split requests by weight or issue redirects.
 
-Каждое определение route имеет целевой cluster. Имя cluster в Envoy строится по паттерну: направление трафика + порт + опциональный subset + hostname:
+A forwarding route refers to an upstream cluster. Istio builds cluster names from direction, port, optional subset and hostname.
 ```
 outbound|9090|v1|mysvc.default.svc.cluster.local
 ```
 
 ### Clusters and Endpoints
-**Cluster** — логическая группа хостов, принимающих трафик (аналог Kubernetes Service). В cluster настраиваются load-balancing алгоритмы, health checks, circuit breakers, outlier detection — всё, что обычно конфигурируется в DestinationRule, транслируется в конфигурацию Envoy cluster.
+A **cluster** is a logical set of upstream hosts, similar to a Kubernetes Service. Its configuration includes load balancing, health checks, circuit breakers and outlier detection. Many settings come from a DestinationRule.
 
-**Endpoint** — отдельный upstream-хост внутри cluster (аналог отдельного Pod), с адресом (логический/физический + порт).
+An **endpoint** is an individual upstream host in the cluster. It has an address and port and often corresponds to a Kubernetes pod.
 
 ## Upgrading the Mesh
 
-Рекомендуемый способ апгрейда Istio — **canary upgrade**, а не in-place upgrade. Сначала разворачивается canary-деплоймент нового control plane, апгрейдится небольшое число workload'ов, мониторится на предмет проблем. Если всё ок — апгрейдятся остальные workload'ы, старый control plane удаляется.
+A **canary upgrade** lets two control plane versions coexist. Move a small set of workloads to the new revision, monitor them and then migrate the rest. Retire the earlier control plane once its proxies have moved.
 
-В центре canary upgrade — фича **revisions**. При установке важно задать revision label:
+Canary upgrades use **revisions**. Assign a revision during installation.
 ```
 istioctl install --set revision=istio-1-25-0
-istioctl tag list   # список ревизий control plane
+istioctl tag list   # Inspect revision tags
 ```
 
-Перед установкой новой версии:
+Check compatibility before installing the new version.
 ```
-istioctl x precheck   # проверка потенциальных проблем перед апгрейдом
-istioctl install --set revision=istio-1-26-3   # установка новой ревизии
+istioctl x precheck   # Look for potential upgrade issues
+istioctl install --set revision=istio-1-26-3   # Install a new revision
 ```
-Ingress/egress gateway по умолчанию апгрейдятся in-place. Для контролируемого деплоя гейтвеев side-by-side — копия деплоймента gateway с лейблом `istio.io/rev=istio-1-26-3`; оба пода будут выбраны одним Kubernetes Service и балансировать трафик между собой.
+Gateways may upgrade in place. To run two versions side by side, create a second gateway Deployment with `istio.io/rev=istio-1-26-3`. A shared Service can select both versions and distribute traffic between them.
 
-После установки новой ревизии в `istio-system` будут работать два control plane одновременно (`istiod-istio-1-25-0-...` и `istiod-istio-1-26-3-...`).
+The example now has two control planes in `istio-system`, with pods named `istiod-istio-1-25-0-...` and `istiod-istio-1-26-3-...`.
 
-Для перевода новых деплойментов на новую версию — лейбл `istio.io/rev` на namespace (re-labeling). **Важно**: если используется `istio.io/rev`, нужно убрать лейбл `istio-injection` — иначе он имеет приоритет.
+To enroll new pods in the new revision, set `istio.io/rev` on the namespace. Remove the `istio-injection` label first because it takes precedence.
 
 ### Upgrading with Revision Tags
-**Revision tags** — идентификаторы, указывающие на ревизии, позволяют не перелейблить namespace'ы вручную:
+A **revision tag** gives a stable name to a revision. It lets operators move namespaces together without relabeling each one.
 ```
 istioctl tag set prod-stable --revision istio-1-25-0
 istioctl tag set prod-canary --revision istio-1-26-3
 istioctl tag list
 ```
-Namespace лейблится `istio.io/rev=prod-stable`. После проверки canary — один командой переключить тег на новую ревизию:
+Label the namespace `istio.io/rev=prod-stable`. Once the canary is verified, point the tag to the new revision.
 ```
 istioctl tag set prod-stable --revision istio-1-26-3 --overwrite
 ```
-Миграция существующих деплойментов — `kubectl rollout restart deployment`, проверка версии — `istioctl proxy-status`. Удаление старого control plane:
+Recreate the intended workloads with a controlled `kubectl rollout restart deployment` in the target namespace. Verify proxy versions with `istioctl proxy-status` before retiring the earlier control plane.
 ```
 istioctl uninstall --revision istio-1-25-0
 ```
 
 ### Minimizing Risks During Upgrade — Compatibility Versions
-Позволяет новой версии Istio вести себя как более старая (временная мера снижения риска, поведенческие изменения новой версии отключаются) — поле `compatibilityVersion` при установке. Пример: установить Istio 1.26, но настроить поведение как у 1.25.
+The `compatibilityVersion` setting can temporarily preserve some older behavior during an upgrade. For example, Istio 1.26 can retain selected defaults from 1.25 until the workloads are ready.
 
-`istioctl x precheck --from-version <версия>` — определяет, есть ли поведенческие изменения для используемых фич начиная с указанной версии.
+`istioctl x precheck --from-version <version>` reports changes that may affect the features in use.
 
 ## Workloads on Virtual Machines
 
-Istio поддерживает подключение VM-workload'ов к mesh в Kubernetes-кластере. Рекомендуемый подход — модернизировать legacy workload'ы под Kubernetes, но иногда невозможно (compliance, сложность переархитектуры, уникальные зависимости VM).
+Istio can connect workloads on virtual machines to a Kubernetes-based mesh. Compliance constraints, specialized dependencies or the cost of changing an architecture can prevent immediate migration to Kubernetes.
 
-In-mesh workload имеет sidecar, аутентифицирующийся и подключающийся к control plane; identity — на основе service account. Для VM workload требуется:
+A mesh workload needs a sidecar that authenticates to the control plane and an identity based on a service account. For a VM, the setup has three parts.
 
-1. Запустить sidecar вне Kubernetes, рядом с workload'ом
-2. Дать sidecar'у аутентифицироваться и подключиться к control plane
-3. Дать VM (workload'у) identity (service account)
+1. Run a sidecar alongside the application outside Kubernetes.
+2. Allow the sidecar to authenticate and connect to the control plane.
+3. Assign the VM workload a service account identity.
 
-Два deployment-модели связи с control plane: **single-network** и **multi-network**. Обе используют **East-West gateway** как мост между кластером и VM (весь control plane трафик, конфигурация, certificate signing). При одной сети — прямая IP-to-IP связность. При разных сетях — East-West gateway также используется для коммуникации между workload'ами кластера и VM.
+The course covers **single-network** and **multi-network** deployments. An **east–west gateway** can bridge VM and cluster traffic for configuration and certificate requests. Workloads on a shared network can communicate directly by IP. Separate networks use a gateway for workload traffic as well.
 
-### WorkloadGroup и WorkloadEntry
+### WorkloadGroup and WorkloadEntry
 
-- **`WorkloadGroup`** — аналог Kubernetes Deployment: логическая группа VM workload'ов (порт, лейбл, service account). Состоит из `template` (шаблон для WorkloadEntry) и `probe` (health check)
+- **`WorkloadGroup`** groups VM workloads in a role similar to a Deployment. A `template` describes WorkloadEntry settings such as ports, labels and service account. A `probe` defines health checks.
 ```yaml
 apiVersion: networking.istio.io/v1alpha3
 kind: WorkloadGroup
@@ -118,7 +118,7 @@ spec:
       port: 9000
 ```
 
-- **`WorkloadEntry`** — аналог Kubernetes Pod: инстанс workload'а на VM. Обычно создаётся после того, как VM-workload запущен и настроен на общение с control plane. Автоматическое создание WorkloadEntry (эксперим. фича на август 2025) — при регистрации VM в WorkloadGroup control plane автоматически провижинит WorkloadEntry.
+- **`WorkloadEntry`** represents a single instance, much like a pod. Create it for a VM that can reach the control plane. With automatic registration, described as experimental in the August 2025 notes, the control plane creates an entry when a VM registers with the group.
 
 ```yaml
 apiVersion: networking.istio.io/v1beta1
@@ -132,41 +132,41 @@ spec:
   labels:
     app: backend
 ```
-Через селекторы лейблов WorkloadEntry выбирается Kubernetes Service или Istio ServiceEntry — даёт hostname (например `my-vm.default.svc.cluster.local`) для общения с VM. При автоматической регистрации поле `address` заполняется IP VM автоматически.
+A Kubernetes Service or an Istio ServiceEntry can select WorkloadEntry labels to give the VM a hostname such as `my-vm.default.svc.cluster.local`. Automatic registration fills the `address` field with the VM's IP.
 
-### Скрипты для онбординга VM
-Папка `samples/multicluster` в дистрибутиве Istio:
+### VM onboarding scripts
+The Istio distribution includes these files in `samples/multicluster`.
 
-- `gen-eastwest-gateway.sh` — конфигурация East-West gateway
-- `expose-istiod.yaml` — Gateway + VirtualService, экспонирует istiod через East-West gateway
-- `expose-services.yaml` — экспонирует сервисы кластера через East-West gateway (при разных сетях VM и кластера)
+- `gen-eastwest-gateway.sh` generates east–west gateway configuration.
+- `expose-istiod.yaml` defines a Gateway and VirtualService for reaching istiod through that gateway.
+- `expose-services.yaml` exposes cluster services when VMs and the cluster use different networks.
 
-Команда `istioctl x workload entry configure` генерирует файлы для VM:
+`istioctl x workload entry configure` prepares files for the VM. Protect the generated credentials.
 
 - `cluster.env` — namespace, network CIDR, service account
-- `istio-token` — Kubernetes token для обмена на сертификат от CA
-- `mesh.yaml` — конфигурация прокси и health checking
-- `root-cert.pem` — root-сертификат для аутентификации
-- `hosts` — запись для `/etc/hosts` на VM (доступ к control plane по hostname)
+- `istio-token` is a Kubernetes token used when requesting a certificate from the CA.
+- `mesh.yaml` configures the proxy and health checking.
+- `root-cert.pem` contains the trusted root certificate.
+- `hosts` supplies an entry for the VM's `/etc/hosts` so it can resolve the control plane.
 
 ## Multi-Cluster and Multi-Mesh Deployments
 
-Три ключевых решения по deployment-модели:
+Three decisions shape the deployment.
 
-1. **Single network или multiple networks** — та же дилемма, что и с VM workload'ами
-2. **Shared (single) control plane или multiple control planes** — при shared: один primary-кластер с control plane, разделяемым другими (remote) кластерами
-3. **Single mesh или multiple meshes** — single multi-cluster mesh — один mesh, охватывающий несколько кластеров; multi-mesh (**mesh federation**) — соединение отдельно управляемых meshes для совместной работы
+1. **One network or several**. This affects reachability in the same way as for VM workloads.
+2. **Shared or independent control planes**. A shared design places the control plane in a primary cluster and connects remote clusters to it.
+3. **One mesh or several**. One mesh can span many clusters. **Mesh federation** connects separately administered meshes.
 
-Правильного ответа нет — зависит от требований изоляции, производительности, high availability.
+Choose based on isolation, performance and availability requirements.
 
 ### Considerations Around Multi-Clusters
 
-- **Как обнаруживаются workload'ы между кластерами?** Control plane должен обнаруживать workload'ы во всех кластерах — API-серверы каждого кластера должны быть доступны control plane (через service account token + сертификаты remote-кластера). `istioctl create-remote-secret` устанавливает remote secrets из одного кластера в другой.
-- **Как workload'ы общаются между собой?** Как и с VM: прямая IP-to-IP связность (single network) или через East-West gateway (multi-network).
-- **Как установить доверие между кластерами?** Identity workload'ов должны создаваться из общего корня доверия (common root of trust) — для mTLS. При установке Istio на кластеры используются intermediate CA, выпущенные общим root CA, либо внешний CA (cert-manager + istio-csr).
+- **How does discovery work?** The control plane needs access to each participating Kubernetes API server. Remote secrets provide credentials and certificates for this purpose. `istioctl create-remote-secret` generates the Secret for the receiving cluster.
+- **How do workloads communicate?** Use direct IP connectivity in a single network or east–west gateways across networks.
+- **How do clusters establish trust?** For mTLS the workload identities need a common trust anchor. Options include intermediate CAs signed by a common root or an external CA integrated through cert-manager and istio-csr.
 
 ### Primary and Remote Clusters
-**Primary cluster** — где развёрнут control plane Istio (может быть один или несколько). **Remote clusters** — без собственного control plane, подключаются к control plane одного из primary. Primary-кластеры наблюдают и подключаются к API-серверам всех remote-кластеров, обеспечивая service discovery.
+A **primary cluster** runs an Istio control plane. **Remote clusters** connect to a primary for control plane services. Primary clusters watch the Kubernetes APIs of the remote clusters for service discovery.
 
 ```mermaid
 flowchart LR
@@ -182,32 +182,32 @@ flowchart LR
         CP -->|"discovery via API server"| B
     end
 ```
-При одной сети — прямая pod-to-pod связность; при разных сетях — коммуникация через East-West gateway.
+Pods on one network can communicate directly. Workloads on different networks communicate through east–west gateways.
 
-Модели деплоя (по числу primary-кластеров):
+Common deployment patterns differ in where control planes run.
 
-- **Primary-remote (shared control plane)** — простейшая модель, наименее ресурсоёмкая, но НЕ highly available: отказ primary затрагивает весь mesh
-- **Primary-primary** — каждый кластер со своим control plane, HA (отказ одного primary не затрагивает остальные), но требует больше ресурсов
-- **External control plane** — control plane вне кластеров (managed), все кластеры — remote. Пример: managed Istio-сервисы облачных провайдеров
+- **Primary-remote** shares one control plane and consumes fewer resources. Losing the primary affects mesh-wide control plane availability.
+- **Primary-primary** runs a control plane per cluster. It costs more resources but reduces dependence on any single primary.
+- **External control plane** runs the control plane outside the workload clusters, which all act as remotes. Some managed Istio offerings use this pattern.
 
 ### Cluster Network Metadata
-При multi-network настраиваются network-метаданные — топология и locality кластеров/workload'ов, использование East-West gateway.
+Multi-network deployments use metadata for cluster and workload topology, locality and gateway selection.
 
-| Поле | Описание | Пример |
+| Field | Description | Example |
 |---|---|---|
 | `meshID` | ID mesh (single vs multi-mesh/federated) | `meshID: mesh1` |
-| `multiCluster.clusterName` | Имя кластера в топологии | `clusterName: clusterA` |
-| `network` | Имя сети (если кластеры в разных сетях) | `network: networkA` |
+| `multiCluster.clusterName` | Cluster name in the topology | `clusterName: clusterA` |
+| `network` | Network name for clusters on separate networks | `network: networkA` |
 
-Сетевая принадлежность кластера — лейбл `topology.istio.io/network` на config namespace (`istio-system`).
+Label the configuration namespace (usually `istio-system`) with `topology.istio.io/network` to identify the cluster's network.
 
 ## Configuring Primary and Remote Clusters
 
-Используются те же скрипты, что и для VM workload'ов (`samples/multicluster`).
+These examples use the same `samples/multicluster` files as VM onboarding.
 
 ### Deploying a Primary Cluster
 
-1. Сохраните конфигурацию IstioOperator с `meshID`, `clusterName` и `network` в `primary.yaml`.
+1. Save the IstioOperator configuration with `meshID`, `clusterName` and `network` in `primary.yaml`.
 ```yaml
 apiVersion: install.istio.io/v1alpha1
 kind: IstioOperator
@@ -220,44 +220,44 @@ spec:
       network: network1
 ```
 
-2. При разных сетях: `kubectl label namespace istio-system topology.istio.io/network=network1`
-3. Установка с `EXTERNAL_ISTIOD=true` (control plane этого primary может обслуживать remote-кластеры):
+2. For separate networks run `kubectl label namespace istio-system topology.istio.io/network=network1` in the primary cluster.
+3. Install with `EXTERNAL_ISTIOD=true` so the primary can serve remote clusters.
 ```
 istioctl install --set values.pilot.env.EXTERNAL_ISTIOD=true -f primary.yaml
 ```
 
 4. East-West gateway: `gen-eastwest-gateway.sh --mesh mesh1 --cluster cluster1 --network network1`
-5. Экспонировать control plane через `expose-istiod.yaml` (+ `expose-services.yaml` при раздельных сетях)
+5. Expose istiod with `expose-istiod.yaml`. For separate networks add `expose-services.yaml`.
 
 ### Configuring Remote Clusters
 
-1. IstioOperator с профилем `remote`, указать `remotePilotAddress` (IP East-West gateway primary-кластера)
-2. При разных сетях: `kubectl label namespace istio-system topology.istio.io/network=network2`
-3. Задать имя control plane кластера: `kubectl annotate namespace istio-system topology.istio.io/controlPlaneClusters=cluster1`
-4. `istioctl create-remote-secret --name=cluster2`, применить полученный Secret к primary (`cluster1`) — доступ primary к API серверу remote
+1. Use the `remote` profile with `remotePilotAddress` set to the primary's east–west gateway IP.
+2. For separate networks run `kubectl label namespace istio-system topology.istio.io/network=network2` in the remote cluster.
+3. Identify the control plane cluster with `kubectl annotate namespace istio-system topology.istio.io/controlPlaneClusters=cluster1`.
+4. Generate the Secret using `istioctl create-remote-secret --name=cluster2` in the remote context. Apply it in the primary cluster (`cluster1`) to enable remote API discovery.
 5. East-West gateway: `gen-eastwest-gateway.sh --mesh mesh1 --cluster cluster2 --network network2`
-6. Экспонировать control plane (`expose-istiod.yaml` [+ `expose-services.yaml`])
+6. Expose the required services through the gateway with the relevant sample manifests for your topology.
 
-При нескольких primary-кластерах — remote secrets устанавливаются в оба кластера.
+With multiple primary clusters, configure discovery credentials in both directions.
 
 ## WasmPlugins
 
-**WasmPlugins** — расширение функциональности Envoy через WebAssembly. Плагины пишутся на любом языке, компилируются в портируемый бинарный формат, исполняются в VM (memory-safe sandbox, изолирующий плагин от хост-окружения).
+**Wasm plugins** extend Envoy using WebAssembly. A supported language compiles to portable bytecode. A virtual machine runs the plugin in a sandbox with controlled access to the host environment.
 
-Envoy имеет Wasm extension filter, динамически загружающий Wasm-расширение как часть network (L4) или HTTP (L7) filter chain.
+Envoy's Wasm filter loads an extension dynamically in the network (L4) or HTTP (L7) filter chain.
 
-Вопросы, которые решает ресурс `WasmPlugin`:
+To use a `WasmPlugin` resource, plan for the following questions.
 
-- Как получить бинарное представление плагина (.wasm файл)? — компиляция через SDK на основе WebAssembly for proxies spec
-- Как сделать файл доступным для прокси? — публикация в OCI-совместимый registry (как Docker-образ)
-- Какие workload'ы/прокси должны загрузить плагин?
-- В каком порядке плагин идёт в execution chain?
-- Как передать конфигурацию плагину?
-- L4 (network) или L7 (HTTP) расширение?
+- How will you build the `.wasm` binary? Use an SDK that implements the proxy WebAssembly specification.
+- Where will the proxies fetch it? An OCI registry can host the artifact.
+- Which workloads or proxies should load it?
+- Where should it run in the filter chain?
+- What configuration does it need?
+- Does it process network (L4) or HTTP (L7) traffic?
 
-Построение и публикация самих WasmPlugins — вне scope ресурса, делается отдельно.
+Build and publish the binary separately from the configuration resource.
 
-### Пример WasmPlugin
+### WasmPlugin example
 ```yaml
 apiVersion: extensions.istio.io/v1alpha1
 kind: WasmPlugin
@@ -280,27 +280,27 @@ spec:
   phase: AUTHN
 ```
 
-- `selector` — применяется к workload'ам с лейблом; `match` — можно уточнить `CLIENT`/`SERVER`/`CLIENT_AND_SERVER` и порты (inbound/outbound/оба)
-- `imagePullSecret` — нужен для приватного registry (не нужен для публичного)
-- `pluginConfig` — конфигурация, доступная при старте плагина (key/value struct)
-- `vmConfig.env` — переменные окружения, инжектируемые в VM при инициализации (на старте прокси)
+- `selector` chooses workloads by label. Use `match` to narrow by port and mode (`CLIENT`, `SERVER` or `CLIENT_AND_SERVER`).
+- `imagePullSecret` supplies credentials for a private registry when required.
+- `pluginConfig` carries configuration as a key/value structure at plugin startup.
+- `vmConfig.env` supplies environment variables as the VM initializes.
 
-### Порядок в filter chain
-По умолчанию плагины — в конце цепочки, перед router filter. Управляется полями:
+### Filter chain order
+Plugins normally run near the end of the chain before the router filter. Two fields adjust their order.
 
-- `phase`: `AUTHN` (до Istio authentication filters), `AUTHZ` (после authentication, до authorization), `STATS` (после authorization, до Istio stats)
-- `priority` — порядок среди плагинов одной фазы
+- `phase` selects `AUTHN` before Istio authentication, `AUTHZ` between authentication and authorization or `STATS` between authorization and Istio statistics.
+- `priority` orders plugins within the same phase.
 
-`type` — тип расширения: по умолчанию `HTTP`, можно `NETWORK` (L4). L4-расширения тоже могут применяться к HTTP-трафику.
+The default `type` is `HTTP`. Use `NETWORK` for L4 extensions. Network filters can also act on connections carrying HTTP.
 
 ## Chapter Summary
-После главы нужно уметь:
+You should now be able to
 
-- Описывать базовые строительные блоки Envoy
-- Объяснять процесс апгрейда Istio через canary upgrades и revision tags
-- Интегрировать VM-workload'ы через East-West gateway и ресурсы WorkloadGroup/WorkloadEntry
-- Объяснять multi-cluster деплойменты в Istio
-- Описывать концепцию WasmPlugins и их использование для расширения Envoy
+- describe Envoy's main building blocks
+- explain canary upgrades and revision tags
+- connect VMs using east–west gateways, WorkloadGroup and WorkloadEntry
+- explain multi-cluster deployments
+- describe how Wasm plugins extend Envoy.
 
 ## Knowledge Check
-Необязательный квиз для самопроверки — пройти интерактивно на портале.
+Complete the optional knowledge check independently on the course portal.

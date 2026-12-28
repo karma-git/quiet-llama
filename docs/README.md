@@ -1,24 +1,20 @@
-# Quiet Llama · Documentation
+# Quiet Llama
 
-Read the [GitHub Wiki](https://github.com/karma-git/quiet-llama/wiki) or follow these source links in a checkout.
+Choose a guide to install a tool, contribute a change or practice with Istio.
 
-Откройте [GitHub Wiki](https://github.com/karma-git/quiet-llama/wiki) или читайте исходные материалы прямо в репозитории.
-
-| English | Русский |
+| Guide | Start here if you want to… |
 | --- | --- |
-| [User guide](en/users/index.md) | [Пользователям](ru/users/index.md) |
-| [Developer guide](en/developers/index.md) | [Разработчикам](ru/developers/index.md) |
-| [Learn Istio](en/learn/index.md) | [Изучаем Istio](ru/learn/index.md) |
-| [Edit and publish the Wiki](en/developers/wiki.md) | [Как обновлять Wiki](ru/developers/wiki.md) |
+| [User guide](users/index.md) | Install plugins, check permissions or run Freefall. |
+| [Developer guide](developers/index.md) | Build and test a component, publish a release or edit these docs. |
+| [Learn Istio](learn/index.md) | Explore the service mesh in 11 chapters and a local lab. |
 
-## Local checks · Локальная проверка
+## Quick links
 
-Python 3.10+ · Bash · Git
+| Project | Guides |
+| --- | --- |
+| Headlamp | [Node Overview](../headlamp/node-overview/README.md) · [Traefik](../headlamp/traefik/README.md) |
+| Helm | [Extra chart](../charts/extra/README.md) |
+| Freefall | [Vicinae extension](../vicinae/freefall/README.md) · [Agent Skill](users/freefall.md) |
+| Istio | [Chapter list](../notes/istio/README.md) · [k3d lab](../notes/istio/labs/1-istio-k3d/README.md) |
 
-```sh
-python3 -B -m unittest discover -s docs -p 'test_*.py'
-bash docs/test_publish.sh
-python3 -B docs/wiki.py --output "$(mktemp -d)"
-```
-
-[Catalog · Каталог](catalog.py) · [GitHub Actions](../.github/workflows/wiki.yml)
+[Repository](https://github.com/karma-git/quiet-llama) · [Releases](https://github.com/karma-git/quiet-llama/releases) · [Issues](https://github.com/karma-git/quiet-llama/issues) · [Edit the Wiki](developers/wiki.md)

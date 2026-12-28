@@ -1,62 +1,62 @@
 # 09. Ambient Mode
 
-## Обзор главы
-Ambient mode — архитектурная альтернатива sidecar-модели, не требующая sidecar'ов. Разделяет L4 и L7 policy между двумя новыми компонентами: **ztunnel** и **waypoint proxy**.
+## Chapter overview
+Ambient mode runs a mesh without a sidecar in each pod. **ztunnel** and **waypoint proxies** divide the work of enforcing L4 and L7 policies.
 
-К концу главы нужно уметь:
+The main goals are to
 
-- Описывать архитектуру ambient mode
-- Объяснять traffic flows в ambient mode
-- Реализовывать traffic management в ambient mode
-- Использовать waypoint proxy для L7 traffic management
+- describe ambient architecture
+- explain its traffic flows
+- manage traffic in ambient mode
+- use a waypoint proxy for L7 processing.
 
 ## What is Ambient Mode?
 
-Ambient mode — более лёгкий способ развёртывания и работы service mesh по сравнению с sidecar-моделью:
+Ambient mode separates two kinds of work.
 
-- **ztunnel** (per-node компонент) — mTLS, identity, L4 traffic management
-- **waypoint proxy** (инстанс Envoy) — L7 traffic management
+- **ztunnel** runs per node and handles mTLS, workload identity and L4 traffic.
+- A **waypoint proxy** runs Envoy to process L7 traffic.
 
-Позволяет внедрять service mesh инкрементально, с меньшим риском. Меньше компонентов (нет sidecar на каждое приложение) → меньше потребление инфраструктурных ресурсов, выше производительность.
+This lets teams adopt the mesh incrementally. Sharing proxies can reduce infrastructure overhead. The actual savings depend on traffic and the number of waypoints.
 
 ## How is Ambient Mode Different?
 
-В sidecar-модели Envoy перехватывает весь трафик пода, init-контейнер настраивает iptables/routing при старте. В ambient mode перехват трафика делается иначе — через **CNI plugin (istio-cni)**, работающий на каждой node.
+In the sidecar design, Envoy intercepts traffic in the pod. An init container can configure the routes and iptables rules on startup. Ambient mode relies on the **Istio CNI plugin** on each node.
 
-Процесс `istio-cni` для подов, входящих в ambient mode:
+For a pod joining the ambient mesh, `istio-cni` and ztunnel cooperate.
 
-1. Заходит в network namespace пода, настраивает правила редиректа — весь трафик пода прозрачно перенаправляется на ztunnel node'а
-2. Сообщает ztunnel'у о необходимости открыть локальный proxy listening port внутри network namespace пода, передаёт low-level Linux file descriptor этого namespace
-3. Ztunnel поднимает инстанс прокси и listen port, выделенные для пода — под добавлен в ambient mode
+1. The CNI agent enters the pod's network namespace and installs traffic redirection rules for the node's ztunnel.
+2. It passes a Linux file descriptor for that namespace to ztunnel and requests a local listener inside it.
+3. Ztunnel sets up a dedicated proxy instance and listener for the pod. The pod can now participate in the mesh.
 
-Редирект происходит внутри пода и его network namespace (аналогично sidecar-подходу) — правила в network namespace хоста не меняются, поэтому подходит любая реализация CNI.
+Redirection happens in the pod's network namespace, leaving the host's network namespace rules alone. This helps the design coexist with different primary CNI implementations.
 
 ## Ztunnel Proxy
 
-**Ztunnel** — прокси на Rust, отвечает за mTLS, аутентификацию, L4 авторизацию и телеметрию в ambient mode. Маршрутизирует трафик к подам и от подов, входящих в ambient mesh.
+**Ztunnel** is a Rust proxy that handles mTLS, authentication, L4 authorization and telemetry for traffic to and from ambient workloads.
 
-Развёрнут как **DaemonSet** (по инстансу на каждой node), отвечает за трафик своей node. Ztunnel'ы разных node соединены через защищённый туннельный протокол **HBONE** (HTTP-Based Overlay Network Environment) — туннелирование сырого TCP поверх HTTP через HTTP CONNECT, порт **15008**, mTLS с mesh workload-сертификатами (SPIFFE identities).
+A **DaemonSet** places an instance on each participating node. Ztunnels communicate over **HBONE** (HTTP-Based Overlay Network Environment). HTTP CONNECT tunnels TCP traffic on port **15008**. The mTLS connection uses mesh workload certificates with SPIFFE identities.
 
-При старте ztunnel подключается к control plane Istio и получает конфигурацию: все поды на своей node + информация о подах на других node (namespace, IP, workload name, service account, L4 authorization policies) — это нужно для enforcement L4-правил.
+On startup, ztunnel connects to the control plane for information about local and remote workloads, including namespaces, IPs, workload names, service accounts and L4 authorization policies. It uses this information to enforce policy.
 
 ## Waypoint Proxy
 
-Ztunnel отвечает только за L4-трафик и авторизацию. Для L7 traffic management и authorization policies — опциональный компонент **waypoint proxy** (инстанс Envoy, обрабатывает L7). Не обязателен, если приложения не используют L7-фичи или authorization policy.
+Ztunnel processes connections at L4. When a workload needs L7 traffic management or authorization, an optional **waypoint proxy** runs Envoy to inspect requests.
 
-Нужен waypoint для: routing/matching по атрибутам запроса, fault injection, authorization policy на основе HTTP-концепций.
+Examples include matching request attributes, injecting faults for testing and authorizing an HTTP method or path.
 
-Waypoint развёртывается через **Kubernetes Gateway resources** — Istio CLI имеет subcommand'ы генерации/применения/листинга waypoint'ов. Waypoint — это Gateway со специальным gatewayClassName `istio-waypoint`.
+Create a waypoint through the **Kubernetes Gateway API** with `gatewayClassName: istio-waypoint`. The Istio CLI has commands to generate, apply and list waypoints.
 
-По умолчанию waypoint обрабатывает трафик только для сервисов своего namespace. Чтобы waypoint обрабатывал трафик для конкретных workload'ов — лейбл `istio.io/waypoint-for=workload` на Gateway.
+A waypoint handles traffic addressed to services in its namespace by default. For direct workload traffic, set `istio.io/waypoint-for=workload` on the Gateway.
 
-Waypoint не используется, пока явно не назначен: на namespace (или сервис) вешается лейбл `istio.io/use-waypoint` со значением имени waypoint'а. При назначении — запросы к сервисам в этом namespace (или к конкретному сервису) маршрутизируются через waypoint для L7-обработки и policy enforcement перед доставкой к destination workload.
+Assign the waypoint with the `istio.io/use-waypoint` label on a namespace or Service. Set the value to the waypoint name. Requests then pass through that waypoint for L7 processing and policy checks before reaching their destination.
 
-> Ambient mode не вводит новых ресурсов для конфигурации трафика/безопасности — используются те же CRD (VirtualService, DestinationRule, AuthorizationPolicy и т.д.), что и в sidecar mode.
+> Ambient mode reuses existing traffic and security resources, including AuthorizationPolicy. Check the support matrix for the Istio version in use when moving rules from sidecars to waypoints.
 
 ## Traffic Flows
 
-### Ztunnel Traffic Flow (без waypoint)
-Простейший сценарий — по одному ztunnel на каждой node, без waypoint. Трафик от пода на Node A к поду на Node B перехватывается ztunnel'ом и туннелируется через общий HBONE-туннель между ztunnel'ами node'ов.
+### Ztunnel traffic flow without a waypoint
+With one ztunnel per node and no waypoint, the source node's ztunnel intercepts the request and carries it over HBONE to the destination node's ztunnel.
 
 ```mermaid
 flowchart LR
@@ -68,10 +68,10 @@ flowchart LR
     end
     ZA -->|"HBONE\n(mTLS, SPIFFE identity)"| ZB
 ```
-mTLS используется для шифрования, SPIFFE identities — для идентификации workload'ов с обеих сторон (как и в sidecar mode). Между подами на одной node трафик так же проходит через ztunnel — для enforcement L4 policy и сбора телеметрии.
+Mutual TLS protects traffic between proxies. SPIFFE identities identify the source and destination workloads. Even same-node traffic passes through ztunnel for L4 policy enforcement and telemetry.
 
-### Waypoint Traffic Flow (с waypoint)
-Когда нужна L7-обработка: ztunnel сначала туннелирует трафик через HBONE к **waypoint proxy** (может быть развёрнут на любой node кластера). Waypoint применяет L7-политики и отправляет трафик через второй HBONE-туннель к ztunnel на node назначения.
+### Traffic flow through a waypoint
+For L7 processing, the source ztunnel first tunnels traffic over HBONE to a **waypoint proxy**, which may run on another node. The waypoint enforces L7 policies and forwards the traffic over a second HBONE connection to the destination ztunnel.
 
 ```mermaid
 flowchart TB
@@ -87,19 +87,19 @@ flowchart TB
 ```
 
 ### Status and Migration
-Ambient mode достиг **General Availability (GA) в Istio 1.24** (анонс 6 ноября 2024). На момент написания курса Istio на версии 1.26.
+Ambient mode reached **general availability in Istio 1.24**, announced on November 6, 2024. The course notes were written during the Istio 1.26 release cycle.
 
-Сайт Ambient Mesh предоставляет ресурсы по изучению ambient mode, включая **ambient migration tool** — инструмент для анализа работающего кластера и помощи в миграции с sidecar на ambient mode. Статья "Migrating to ambient mesh from Istio in sidecar mode" — пошаговое руководство.
+The Ambient Mesh site provides a migration tool to analyze a running cluster. The article “Migrating to ambient mesh from Istio in sidecar mode” walks through the transition.
 
 ## Lab Exercise
-**Lab 9. Installing and Using Ambient Mode** — PDF-задание на портале.
+**Lab 9. Installing and Using Ambient Mode** is available as a PDF on the course portal.
 
 ## Chapter Summary
-После главы нужно уметь:
+You should now be able to
 
-- Описывать архитектуру ambient mode и её отличия от sidecar mode
-- Объяснять роль ztunnel и waypoint proxy
-- Понимать использование istio-cni и концепцию in-pod redirection
+- describe the differences between ambient and sidecar architectures
+- explain the roles of ztunnel and waypoint proxies
+- explain how istio-cni sets up in-pod redirection.
 
 ## Knowledge Check
-Необязательный квиз для самопроверки — пройти интерактивно на портале.
+Complete the optional knowledge check independently on the course portal.

@@ -1,30 +1,30 @@
 # 02. Introduction to Istio Service Mesh
 
-## Обзор главы
-Глава вводит понятие service mesh, объясняет паттерн sidecar, архитектуру и ключевые возможности Istio, а также механизм инъекции и перенаправления трафика в sidecar.
+## Chapter overview
+This chapter covers the service mesh concept, the sidecar pattern, Istio's architecture and capabilities, proxy injection and traffic redirection.
 
-К концу главы нужно уметь:
+The main goals are to
 
-- Определять и описывать концепцию service mesh
-- Описывать компоненты service mesh
-- Объяснять возможности и функции Istio service mesh
+- define a service mesh
+- identify its components
+- describe what Istio does.
 
 ## What is a Service Mesh?
 
-**Service mesh** — выделенный инфраструктурный слой, обеспечивающий межсервисное взаимодействие микросервисов. Раньше логика сетевого взаимодействия была частью самого приложения (библиотеки вроде Hystrix для circuit breaking, Eureka/Ribbon для service discovery и load balancing).
+A **service mesh** is an infrastructure layer for service-to-service communication. Applications used to handle much of this themselves, with libraries such as Hystrix for circuit breaking and Eureka or Ribbon for discovery and load balancing.
 
-Проблемы библиотечного подхода:
+Embedding networking logic in libraries brings several costs.
 
-- Пересборка приложений при каждом изменении библиотеки
-- Конфигурация специфична для приложения
-- Выбор библиотеки зависит от языка программирования приложения
-- Сложно и подвержено ошибкам единообразно применять сетевую логику на флоте приложений
+- Applications need to be rebuilt when a library changes.
+- Configuration varies across applications.
+- The implementation depends on the application's programming language.
+- Consistent behavior across a fleet becomes difficult to enforce and easy to misconfigure.
 
-Идея service mesh — вынести сетевую логику из приложения в отдельный слой, реализованный как "mesh" сетевых прокси, развёрнутых рядом с каждым приложением. Это разделяет ответственность: сетевые вопросы — домен операторов, логика приложения — домен разработчиков.
+A service mesh moves this logic into a network of proxies. In the sidecar design each application instance has a nearby proxy. Operators manage networking policy while developers focus on application behavior.
 
 ### The Sidecar
 
-Паттерн развёртывания прокси (по одному рядом с каждым инстансом приложения) — **sidecar pattern**. Весь трафик к приложению и от него перехватывается и обрабатывается sidecar'ом. Приложение не знает о существовании sidecar'а и не зависит от языка программирования.
+Deploying a proxy alongside each application instance is the **sidecar pattern**. It intercepts incoming and outgoing traffic without requiring the application to implement proxy logic. Applications can use different programming languages.
 
 ```mermaid
 flowchart LR
@@ -41,24 +41,24 @@ flowchart LR
     style In fill:#e6007e,stroke:#e6007e
     style Out fill:#6f2da8,stroke:#6f2da8
 ```
-*Figure 2.1: Sidecar pattern — inbound (розовый) и outbound (фиолетовый) трафик проходит через sidecar до/после приложения.*
+*Figure 2.1. Inbound traffic (pink) passes through the sidecar on the way to the application. Outbound traffic (purple) passes through it on the way out.*
 
 ### The Data Plane
-Совокупность sidecar'ов называется **data plane** service mesh'а. Каждый sidecar настраивается и обрабатывает трафик согласно конфигурации, которую ему поставляет **control plane**. Control plane выполняет две задачи:
+The sidecars together form the **data plane**. Each proxy processes traffic according to configuration delivered by the **control plane**. The control plane has two main tasks.
 
-1. Транслирует конфигурацию операторов в формат, понятный sidecar'ам
-2. Пушит конфигурацию в sidecar'ы
+1. Translate operator configuration into a format the proxies understand.
+2. Distribute that configuration to the proxies.
 
 ## Istio Service Mesh
 
-Istio — open source реализация service mesh, изначально разработанная инженерами Lyft, Google и IBM. Сегодня Istio — часть CNCF landscape, один из ведущих service mesh.
+Istio is an open source service mesh originally developed by engineers from Lyft, Google and IBM. It is part of the CNCF ecosystem.
 
 ### Istio Service Mesh Features
-Data plane Istio построен из **Envoy proxy** (изначально разработан в Lyft) — open source, высокопроизводительный proxy для cloud native приложений. Envoy расширяем через Wasm или C++ фильтры, которые можно встраивать в обработку запросов для сбора метрик (latency, failure rates и т.д.).
+The sidecar data plane uses **Envoy**, an open source proxy originally developed at Lyft. Its request processing pipeline accepts Wasm and C++ filters that can, for example, measure latency and failure rates.
 
-**Istio ambient mesh** (изначальный вклад Google и Solo.io) убирает необходимость в sidecar — рассматривается в отдельной главе курса.
+**Istio ambient mesh**, originally contributed by Google and Solo.io, removes the need for a sidecar in each pod. Chapter 9 covers this design.
 
-Control plane (istiod) + флот Envoy-прокси (data plane) обеспечивают категории функциональности (детали были свёрнуты в аккордеоне на странице):
+The control plane (istiod) and the Envoy data plane together provide the following capabilities.
 
 - Traffic Management
 - Observability
@@ -66,52 +66,52 @@ Control plane (istiod) + флот Envoy-прокси (data plane) обеспеч
 - Extensibility
 
 ### Istio Service Mesh Architecture
-Control plane Istio состоит из бинарника **istiod**, который обеспечивает:
+The **istiod** binary provides the control plane. It handles
 
-- Service discovery (автоматическое обнаружение всех сервисов в Kubernetes-кластере)
-- Конфигурацию data plane
-- Управление workload-сертификатами
+- service discovery across the Kubernetes cluster
+- configuration of the data plane
+- workload certificate management.
 
-Оператор использует Istio CRD (Custom Resource Definitions) для конфигурации разных аспектов mesh — применяет YAML-конфигурацию к control plane, control plane валидирует её, транслирует в конфигурацию для прокси (Envoy config) и пушит в data plane.
+Operators submit YAML using Istio custom resources. The control plane validates the configuration, translates it into Envoy configuration and distributes it to the data plane.
 
 ## Validating the Configuration and Injecting Sidecars
 
 ### Automatically Injecting Sidecars
-Для валидации конфигурации и автоматической инъекции sidecar-прокси в Kubernetes Deployments Istio использует два admission webhook:
+Istio uses two types of Kubernetes admission webhook.
 
-- **Validating admission webhook** — валидирует конфигурацию Istio
-- **Mutating admission webhook** — автоматически инжектит sidecar-прокси в Deployments
+- The **validating webhook** checks Istio configuration.
+- The **mutating webhook** adds sidecar proxies to new pods.
 
-Инъекция управляется лейблами namespace (`istio-injection=enabled`) — при установке лейбла на namespace все новые поды автоматически получают sidecar.
+Label a namespace `istio-injection=enabled` to enable automatic injection for new pods. Existing pods need to be recreated for injection.
 
-Управление инъекцией:
+Two settings affect this behavior.
 
-- На уровне пода — аннотация `sidecar.istio.io/inject: false` предотвращает инъекцию, даже если namespace размечен
-- Лейбл `istio.io/rev` — для управления control plane upgrade через revisions. Если одновременно установлены `istio-injection=enabled` и revision-лейбл, приоритет у `istio-injection`, используется дефолтная ревизия Istio (может быть нежелательно при нескольких control plane в процессе апгрейда)
+- At pod level, `sidecar.istio.io/inject: false` can opt a pod out even when namespace injection is enabled.
+- The `istio.io/rev` label selects a revision for control plane upgrades. If `istio-injection=enabled` is also present, it takes precedence and chooses the default revision. Check the labels when multiple control planes coexist.
 
 ### Manually Injecting Sidecars
-Ручная инъекция — команда `istioctl kube-inject`: на вход Deployment YAML, на выход тот же YAML с добавленным sidecar. Можно указать специфичную конфигурацию инъекции и mesh-конфигурацию. Минус ручной инъекции — нужно перезапускать команду для каждого релиза Istio с соответствующим Istio CLI.
+`istioctl kube-inject` takes a Deployment manifest and returns YAML with a sidecar. It accepts custom injection and mesh configuration. Repeat the command with the matching CLI for each Istio release.
 
-Для кастомизации шаблонов инъекции — ConfigMap `istio-sidecar-injector` в namespace `istio-system`, определяет шаблоны инъекции для подов. Есть экспериментальная возможность задавать под-специфичные кастомные шаблоны через аннотацию `inject.istio.io/templates`.
+The `istio-sidecar-injector` ConfigMap in `istio-system` contains injection templates. The experimental `inject.istio.io/templates` annotation selects custom templates for individual pods.
 
 ## Sidecar Traffic Redirection
 
 ### Sidecar Traffic Redirection
-Для работы sidecar mode поды должны быть настроены так, чтобы весь входящий/исходящий трафик прозрачно перенаправлялся на sidecar-прокси.
+In sidecar mode the pod network must redirect incoming and outgoing traffic to the sidecar transparently.
 
-При инъекции Istio также добавляет init-контейнер **istio-init**, который запускается до остальных контейнеров пода. Он настраивает сетевое перенаправление внутри пода — маршрутизирует весь трафик через sidecar с помощью iptables и routes.
+In a standard injection setup the **istio-init** container runs before the other containers. It installs routes and iptables rules inside the pod's network namespace to redirect traffic.
 
-Для работы init-контейнеру нужны capabilities `NET_ADMIN` и `NET_RAW` — требует повышенных Kubernetes RBAC прав у операторов, что может быть проблемой безопасности.
+This init container needs the `NET_ADMIN` and `NET_RAW` capabilities. Allowing these capabilities can require elevated workload permissions.
 
-Альтернатива — **Istio CNI plugin**, заменяет `istio-init`, выполняет те же действия, но не требует повышенных RBAC прав у операторов, деплоящих workload'ы.
+The **Istio CNI plugin** can perform the same network setup in place of `istio-init`, avoiding the need to grant those capabilities to each workload.
 
 ### Ports Used by the Sidecar
-Несколько портов зарезервированы под Envoy proxy — приложения не должны их использовать во избежание конфликтов.
+Reserve the Envoy ports so that application listeners do not conflict with the proxy.
 
-Два основных порта Envoy:
+The main interception ports are
 
-- **15006** — inbound порт: весь трафик, направленный в под, перенаправляется сюда правилами iptables
-- **15001** — outbound порт: трафик, исходящий из приложения, перенаправляется сюда перед отправкой к месту назначения
+- **15006** for inbound traffic redirected by iptables
+- **15001** for outbound application traffic before it goes to the destination.
 
 ```mermaid
 flowchart LR
@@ -123,17 +123,17 @@ flowchart LR
     IPT2 -->|"②"| P2["Envoy :15001"]
     P2 -->|"③"| Out((Destination))
 ```
-*Пример из курса: запрос к приложению на порту 8000 (розовые стрелки) перехватывается iptables (1), классифицируется как inbound, направляется на порт 15006 Envoy (2), Envoy обрабатывает через фильтры и отдаёт на порт 8000 приложения (3). Обратный путь (фиолетовые стрелки) — исходящий запрос перехватывается iptables (1), классифицируется как outbound, направляется на порт 15001 (2), Envoy отправляет запрос к месту назначения (3).*
+*In the inbound path (pink), iptables intercepts a request for port 8000 (1) and sends it to Envoy on 15006 (2). Envoy runs the filters and forwards it to the application on port 8000 (3). On the outbound path (purple), iptables intercepts the request (1), redirects it to 15001 (2) and Envoy sends it to the destination (3).*
 
-Другие зарезервированные порты: Envoy admin port (15000), HBONE-порты для ambient mode (15008, 15009), telemetry port (15020), health check port (15021) и другие.
+Other reserved ports include the Envoy administration port (15000), ambient HBONE ports (15008 and 15009), telemetry (15020) and health checks (15021).
 
 ## Chapter Summary
-После главы вы должны уметь:
+You should now be able to
 
-- Определять и описывать концепцию service mesh
-- Описывать sidecar-паттерн перехвата трафика
-- Обсуждать ключевые возможности и архитектуру Istio
-- Объяснять процесс инъекции sidecar-прокси
+- define a service mesh
+- describe sidecar interception
+- explain the core features and architecture of Istio
+- explain how a sidecar gets injected.
 
 ## Knowledge Check
-В конце главы — необязательный (не оцениваемый) квиз для самопроверки. Пройти интерактивно на портале самостоятельно.
+Complete the optional, ungraded knowledge check independently on the course portal.

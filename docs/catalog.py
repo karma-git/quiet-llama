@@ -1,59 +1,42 @@
-"""Only these Markdown sources are published, in reading order."""
+"""Map stable Wiki page names to their Markdown sources in reading order."""
 
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LANGS = ("en", "ru")
 SECTIONS = {
-    "Users": ("User guide", "Пользователям"),
-    "Developers": ("Developer guide", "Разработчикам"),
-    "Learn": ("Learn Istio", "Изучаем Istio"),
+    "Users": "User guide",
+    "Developers": "Developer guide",
+    "Learn": "Learn Istio",
 }
-
-
-def pair(section, name, *, en=None, ru=None):
-    """Use a component's existing guide whenever it is the canonical source."""
-    return (
-        en or f"docs/en/{section}/{name}.md",
-        ru or f"docs/ru/{section}/{name}.md",
-    )
-
 
 TOPICS = {
     "Users": {
-        "Users": pair("users", "index"),
-        "Headlamp": pair("users", "headlamp"),
-        "Node-Overview": pair("users", "node-overview", en="headlamp/node-overview/README.md"),
-        "Traefik": pair("users", "traefik", en="headlamp/traefik/README.md"),
-        "Helm-Extra": pair("users", "helm-extra", ru="charts/extra/README.md"),
-        "Vicinae": pair("users", "vicinae", en="vicinae/freefall/README.md"),
-        "Freefall": pair("users", "freefall"),
-        **{
-            f"Freefall-{label}": pair(
-                "users", platform, en=f"skills/freefall/references/{platform}.md"
-            )
-            for platform, label in [
-                ("linux", "Linux"),
-                ("macos", "macOS"),
-                ("windows", "Windows"),
-                ("mcp", "MCP"),
-            ]
-        },
+        "Users": "docs/users/index.md",
+        "Headlamp": "docs/users/headlamp.md",
+        "Node-Overview": "headlamp/node-overview/README.md",
+        "Traefik": "headlamp/traefik/README.md",
+        "Helm-Extra": "charts/extra/README.md",
+        "Vicinae": "vicinae/freefall/README.md",
+        "Freefall": "docs/users/freefall.md",
+        "Freefall-Linux": "skills/freefall/references/linux.md",
+        "Freefall-macOS": "skills/freefall/references/macos.md",
+        "Freefall-Windows": "skills/freefall/references/windows.md",
+        "Freefall-MCP": "skills/freefall/references/mcp.md",
     },
     "Developers": {
-        "Developers": pair("developers", "index"),
-        "Develop-Headlamp": pair("developers", "headlamp"),
-        "Develop-Helm": pair("developers", "helm-extra"),
-        "Develop-Vicinae": pair("developers", "vicinae"),
-        "Develop-Skills": pair("developers", "skills"),
-        "Releases": pair("developers", "releases", ru="RELEASING.md"),
-        "Wiki": pair("developers", "wiki"),
+        "Developers": "docs/developers/index.md",
+        "Develop-Headlamp": "docs/developers/headlamp.md",
+        "Develop-Helm": "docs/developers/helm-extra.md",
+        "Develop-Vicinae": "docs/developers/vicinae.md",
+        "Develop-Skills": "docs/developers/skills.md",
+        "Releases": "RELEASING.md",
+        "Wiki": "docs/developers/wiki.md",
     },
     "Learn": {
-        "Learn": pair("learn", "index"),
-        "Istio": pair("learn", "istio", ru="notes/istio/README.md"),
+        "Learn": "docs/learn/index.md",
+        "Istio": "notes/istio/README.md",
         **{
-            f"Istio-{name[:2]}": pair("learn", name, ru=f"notes/istio/notes/{name}.md")
+            f"Istio-{name[:2]}": f"notes/istio/notes/{name}.md"
             for name in (
                 "01-course-introduction",
                 "02-introduction-to-istio-service-mesh",
@@ -68,6 +51,6 @@ TOPICS = {
                 "11-troubleshooting",
             )
         },
-        "Istio-k3d": pair("learn", "k3d", ru="notes/istio/labs/1-istio-k3d/README.md"),
+        "Istio-k3d": "notes/istio/labs/1-istio-k3d/README.md",
     },
 }

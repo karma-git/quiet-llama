@@ -20,7 +20,7 @@ LINUX = {
     "freefall-drive": "/bin/freefall-drive",
     "freefall-talk": "/bin/freefall-talk",
 }
-TASK = 'Type "тест" without sending. $(echo nope) ; & | $HOME'
+TASK = 'Type "test ✓" without sending. $(echo nope) ; & | $HOME'
 RUN = ["run", "--text", TASK]
 
 

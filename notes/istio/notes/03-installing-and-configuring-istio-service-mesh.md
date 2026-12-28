@@ -1,74 +1,74 @@
 # 03. Installing and Configuring Istio Service Mesh
 
-## Обзор главы
-Разбираются способы установки Istio, профили конфигурации и IstioOperator API для кастомизации mesh, компонентов и Kubernetes-настроек.
+## Chapter overview
+This chapter covers installation methods, configuration profiles and the IstioOperator API for configuring the mesh, its components and their Kubernetes resources.
 
-К концу главы нужно уметь:
+The main goals are to
 
-- Ориентироваться в опциях и профилях установки Istio service mesh
-- Устанавливать Istio через Istio CLI, Kubernetes CLI и Helm
-- Настраивать mesh, компоненты и Kubernetes через IstioOperator API
+- choose installation options and profiles
+- install Istio with istioctl, kubectl or Helm
+- configure mesh, component and Kubernetes settings with the IstioOperator API.
 
 ## Installation Options and Profiles
 
 ### Installation Options
-Три способа установки Istio:
+Three installation paths are covered.
 
-1. **Istio CLI** — команда `istioctl install`
-2. **Kubernetes CLI** — деплой манифеста, сгенерированного `istioctl manifest generate`
-3. **Helm** — через Helm-чарты Istio
+1. **Istio CLI** with `istioctl install`.
+2. **Kubernetes CLI** with a manifest produced by `istioctl manifest generate`.
+3. **Helm** with the Istio charts.
 
-В центре всех трёх — **IstioOperator API**, описывающий конфигурацию установки. Helm-чарты для CRD и control plane упакованы вместе с Istio CLI, поэтому опции одинаковы независимо от метода.
+The **IstioOperator API** describes the installation configuration used by istioctl. The CLI packages Helm charts for CRDs and the control plane. When using Helm directly, configure the individual charts through their values.
 
-> ВАЖНО: не путать IstioOperator API с in-cluster Operator — отдельным Kubernetes-деплойментом с контроллером, слушающим IstioOperator CRD. Идея Operator'а была снять с пользователей mesh заботу об управлении разными версиями Istio CLI. **In-cluster Operator deprecated в 1.23 и удалён в 1.24.**
+> The IstioOperator configuration API is separate from the in-cluster operator. The latter was a Kubernetes controller watching IstioOperator resources to reduce the need to manage several CLI versions. Istio deprecated the in-cluster operator in 1.23 and removed it in 1.24.
 
 ### Istio Configuration Profiles
-Istio включает встроенные конфигурационные профили (директория `manifests/profiles`):
+The built-in configuration profiles in `manifests/profiles` provide starting points.
 
-| Профиль | Описание |
+| Profile | Description |
 |---|---|
-| `ambient` | Для ambient mode. Включает istiod и ztunnel |
-| `default` | istiod + istio-ingressgateway с дефолтными настройками. Рекомендован для production и primary-кластеров (multi-mesh) |
-| `demo` | istiod + istio-ingressgateway + istio-egressgateway. Включает повышенный tracing и access logging |
-| `empty` | Как default, но без компонентов — база для кастомных конфигураций |
-| `minimal` | Как default, без istio-ingressgateway |
-| `openshift` | Для OpenShift, включает Istio CNI |
-| `preview` | Как default + экспериментальные preview-фичи |
-| `remote` | (бывший "external") для удалённого кластера, управляемого внешним control plane |
+| `ambient` | Ambient mode with istiod and ztunnel |
+| `default` | istiod and istio-ingressgateway with default settings. A starting point for production and primary clusters |
+| `demo` | istiod, ingress and egress gateways, increased tracing and access logging |
+| `empty` | No components enabled, useful for a custom installation |
+| `minimal` | Default settings without istio-ingressgateway |
+| `openshift` | OpenShift configuration including Istio CNI |
+| `preview` | Default settings plus experimental features |
+| `remote` | Formerly called external. Intended for a remote cluster managed by an external control plane |
 
-Обычно берётся один встроенный профиль и кастомизируется под нужды.
+Start with the closest profile and override the settings that need to change.
 
 ### Option 1: Installing with Istio CLI
-Самый простой метод с наиболее полной валидацией и диагностикой, широкими возможностями кастомизации.
+The CLI offers extensive validation, diagnostics and customization.
 
 ```
 istioctl install
-istioctl install -f my-operator-resource.yaml   # -f/--filename поддерживает overlay нескольких файлов слева направо
-istioctl install --set profile=demo             # переопределение конкретного значения
+istioctl install -f my-operator-resource.yaml   # Multiple -f files overlay from left to right
+istioctl install --set profile=demo             # Override a single value
 ```
-Минус — нужно управлять несколькими версиями Istio CLI при апгрейдах; часть настроек зависит от окружения Kubernetes.
+Upgrades can require multiple versions of istioctl. Some settings depend on the target Kubernetes environment.
 
 ### Option 2: Installing with Kubernetes CLI
 ```
 istioctl manifest generate --set profile=minimal > minimal-profile.yaml
 kubectl apply -f minimal-profile.yaml --prune --all
 ```
-Тоже использует IstioOperator API. Минус — нет полной валидации конфигурации, отчёты об ошибках хуже, чем у `istioctl install`.
+The generated manifest uses the IstioOperator API. Applying it with kubectl provides less validation and fewer diagnostics than `istioctl install`.
 
 ### Option 3: Installing with Helm
-Istio публикует несколько Helm-чартов:
+Istio publishes separate Helm charts.
 
-- **Base chart** (`istio/base`) — cluster-wide CRD, ставится первым
-- **CNI chart** (`istio/cni`) — опционально, для istio-cni, ставится до istiod chart
+- **Base chart** (`istio/base`) installs cluster-wide CRDs first.
+- **CNI chart** (`istio/cni`) installs the optional network plugin. In the example it precedes istiod.
 - **Istiod chart** (`istio/istiod`) — control plane
-- **Gateway chart** (`istio/gateway`) — можно ставить многократно для создания ingress/egress
-- **Ztunnel chart** (`istio/ztunnel`) — компонент Ztunnel для ambient mode
+- **Gateway chart** (`istio/gateway`) can be installed repeatedly for ingress and egress gateways.
+- **Ztunnel chart** (`istio/ztunnel`) installs ztunnel for ambient mode.
 
-Порядок установки: base → CNI (если используется) → istiod → (опционально) gateway. Istiod chart не включает установку gateway.
+The installation order in these notes is base → optional CNI → istiod → optional gateway. The istiod chart installs the control plane separately from the gateway.
 
-> Примечание: Istio сегодня реализует Kubernetes Gateway API с on-demand provisioning гейтвеев, что делает статичную установку гейтвеев менее актуальной.
+> Istio also supports on-demand gateway provisioning with the Kubernetes Gateway API. This can replace a separate static gateway installation.
 
-Кастомизация значений:
+Inspect or override chart values using the following commands.
 ```
 helm show values istio/istiod
 helm install istiod istio/istiod -n istio-system --values values.yaml
@@ -76,15 +76,15 @@ helm install istiod istio/istiod -n istio-system --values values.yaml
 
 ## Istio Operator API
 
-Istio Operator API — базовый API и спецификация, управляющая всеми аспектами установки и конфигурации компонентов Istio. Делится на три секции:
+The IstioOperator API describes the installation and component configuration in three sections.
 
 1. **Global mesh configuration** (`meshConfig`)
 2. **Components configuration** (`components`)
 3. **Pass-through configuration to Helm templates** (`values`)
 
-Значения, которые можно задать в `components` или `meshConfig`, следует задавать именно там, а не в `values`.
+Prefer `components` or `meshConfig` when a setting is available there. Reserve `values` for direct chart overrides.
 
-Дополнительные top-level поля: `profile`, `hub`, `tag`, `namespace`, `revision` и др.
+Other top-level fields include `profile`, `hub`, `tag`, `namespace` and `revision`.
 
 ```yaml
 apiVersion: install.istio.io/v1alpha1
@@ -101,17 +101,17 @@ spec:
 ```
 
 ### Section 1: Global Mesh Configuration (`meshConfig`)
-Управляет конфигурацией всего mesh — дефолтная конфигурация Envoy-прокси и другие настройки прокси:
+This section sets mesh-wide defaults for Envoy proxies and related behavior.
 
 - Connection timeouts, TCP keepalive
-- Порты, на которых Envoy слушает inbound/outbound трафик
-- Набор HTTP-заголовков для добавления/изменения
-- Docker-образ прокси
-- Runtime-конфигурация Envoy
-- Дополнительные env-переменные прокси
-- Настройки tracing
+- Envoy listener ports for inbound and outbound traffic
+- HTTP headers to add or change
+- Proxy container image
+- Envoy runtime configuration
+- Additional proxy environment variables
+- Tracing options
 
-Кастомизация отдельных инстансов прокси — через аннотацию пода `proxy.istio.io/config`. Также настраиваются access log, outbound traffic policy, mTLS/TLS, extension providers, discovery selectors.
+Override individual proxies with the `proxy.istio.io/config` pod annotation. Other mesh settings include access logs, outbound traffic policy, mTLS and TLS, extension providers and discovery selectors.
 
 ```yaml
 spec:
@@ -127,15 +127,15 @@ spec:
 ```
 
 ### Section 2: Components Configuration (`components`)
-Определяет состояние компонентов Istio. Типы:
+The following types describe the desired state of Istio components.
 
-- **BaseComponentSpec** (`base`) — рендерит CRD в результирующий YAML. Включён по умолчанию, кроме remote-профиля
-- **ComponentSpec** — конфигурация `pilot`, `cni`, `ztunnel`, `istiodRemote`. Общие поля: namespace, hub/tag образа, настройки Kubernetes-ресурсов
-- **GatewaySpec** — поля `ingressGateways`/`egressGateways` (массивы). Доп. поля к ComponentSpec: `name` гейтвея, `labels` для Kubernetes Service гейтвея
+- **BaseComponentSpec** (`base`) renders CRDs into the resulting YAML. It is normally enabled for local control plane profiles.
+- **ComponentSpec** configures `pilot`, `cni`, `ztunnel` and `istiodRemote`. Common fields include namespace, image hub and tag, and Kubernetes resources.
+- **GatewaySpec** appears in the `ingressGateways` and `egressGateways` arrays. It adds a gateway `name` and `labels` for its Kubernetes Service.
 
-> Kubernetes Gateway API (следующая глава) становится предпочтительным способом провижининга гейтвеев.
+> The next chapter covers provisioning gateways through the Kubernetes Gateway API.
 
-Пример — несколько ingress-гейтвеев:
+This example defines multiple ingress gateways.
 ```yaml
 spec:
   profile: demo
@@ -157,9 +157,9 @@ spec:
         label:
           gatewayType: internal
 ```
-При использовании `empty` профиля (без компонентов по умолчанию) не нужно явно отключать гейтвеи, но нужно явно включить `pilot` и `base` — они отключены по умолчанию в `empty`.
+With the `empty` profile, gateways start disabled. Explicitly enable `pilot` and `base` for a control plane.
 
-Кастомизация Kubernetes-настроек компонента — через поле `k8s` (replica count, аннотации Pod/Service, image pull policy, tolerations, env-переменные и т.д.), использует определения Kubernetes API:
+The `k8s` field uses Kubernetes API definitions to set replica counts, Pod and Service annotations, image pull policy, tolerations and environment variables.
 ```yaml
 ingressGateways:
   - name: app-gateway
@@ -178,20 +178,20 @@ ingressGateways:
             port: 5000
             targetPort: 5000
 ```
-Порты 15021, 80, 443, 15443 присутствуют по умолчанию при любой ingress-инсталляции (health checks, webhooks).
+The ingress configuration in this example includes ports 15021, 80, 443 and 15443. Check health and traffic ports when overriding the service.
 
 ### Section 3: Pass-through Configuration (`values`)
-Поле `values` позволяет пробрасывать значения напрямую в Helm API, аналогично values-файлу Helm-чартов — можно настраивать компоненты или глобальные mesh-настройки. Рекомендуется использовать IstioOperator API вместо этого поля.
+The `values` field passes settings straight to the Helm charts, much like a Helm values file. Prefer typed IstioOperator fields for component and mesh settings when available.
 
 ## Lab Exercise
-**LAB 3. Installing and Customizing Istio Installation** — практическое задание в виде PDF на портале (подготовка kind-кластера, сертификаты, установка control plane и ingress gateway). Выполняется самостоятельно на платформе.
+**Lab 3. Installing and Customizing Istio Installation** is a PDF exercise on the course portal. Complete it there independently.
 
 ## Chapter Summary
-После главы нужно уметь:
+You should now be able to
 
-- Описывать опции установки Istio (Istio CLI, Kubernetes CLI, Helm)
-- Устанавливать, конфигурировать и кастомизировать Istio и Kubernetes-настройки через Istio Operator API
-- Подготовить kind-кластер, создать сертификаты, установить control plane и ingress gateway по отдельности
+- describe installs with istioctl, kubectl and Helm
+- customize Istio and Kubernetes resources through the IstioOperator API
+- prepare a kind cluster, create certificates and install the control plane and ingress gateway separately.
 
 ## Knowledge Check
-Необязательный квиз для самопроверки — пройти интерактивно на портале.
+Complete the optional knowledge check independently on the course portal.

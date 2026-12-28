@@ -1,8 +1,8 @@
 # Helm Extra
 
-Helm-чарт `extra` разворачивает Kubernetes-манифесты из `extraDeploy`. Можно передавать YAML-объекты и строки с Helm-шаблонами. Используйте values из доверенных источников.
+The `extra` Helm chart renders Kubernetes manifests from `extraDeploy`. Each list item can be a YAML object or a string containing a Helm template. Use values files from a trusted source.
 
-Пример файла `my-values.yaml`:
+Save this example as `my-values.yaml` in the repository root.
 
 ```yaml
 extraDeploy:
@@ -14,7 +14,7 @@ extraDeploy:
       mode: demo
 ```
 
-Из корня репозитория проверьте манифесты. Ожидается ConfigMap `example-settings`. Перед установкой проверьте выбранный контекст.
+Render the chart and check for a ConfigMap named `example-settings`. Confirm the Kubernetes context before installing.
 
 ```sh
 helm template example ./charts/extra -f my-values.yaml
@@ -22,10 +22,12 @@ kubectl config current-context
 helm upgrade --install example ./charts/extra -f my-values.yaml
 ```
 
-Начиная с `0.1.2`, чарт публикуется в GitHub Container Registry:
+Starting with `0.1.2` the chart is published to GitHub Container Registry. To install the same release from the registry, run the following command.
 
 ```sh
 helm upgrade --install example oci://ghcr.io/karma-git/charts/extra --version 0.1.2 -f my-values.yaml
 ```
 
-Версия `0.1.1` доступна в `oci://registry-1.docker.io/karmawow/extra`.
+Version `0.1.1` remains available at `oci://registry-1.docker.io/karmawow/extra`.
+
+[Develop and test the chart](../../docs/developers/helm-extra.md)

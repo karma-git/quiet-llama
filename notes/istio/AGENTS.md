@@ -1,34 +1,20 @@
-# AGENTS.md
+# Working on the Istio notes
 
-Личный конспект курса Linux Foundation LFS245 (Istio Service Mesh Essentials).
-Не копия материалов курса — авторские права на исходный контент принадлежат
-The Linux Foundation. См. также `README.md`.
+These are personal notes from Linux Foundation LFS245, Istio Service Mesh Essentials. The Linux Foundation retains copyright in the original course materials.
 
-## Структура
+## Sources
 
-- `notes/*.md` — конспект по главам курса, один файл на модуль.
-- `labs/N-slug/` — практические лабы (helmfile/манифесты), по одной папке на
-  лабу. Это не конспект PDF-лабораторных курса (см. правило ниже), а
-  собственные воспроизведения публичных гайдов (например, istio.io) в виде
-  рабочего IaC.
-- `README.md` — точка входа, оглавление по главам.
-- `../../docs/` — двуязычная документация GitHub Wiki. Английские версии глав находятся в `../../docs/en/learn/`.
+- Keep one chapter per Markdown file in `notes/`. List the chapters in [README.md](README.md).
+- Put each independent lab in `labs/N-slug/` with its own README, Helmfile and manifests. Base labs on public documentation such as istio.io.
+- The [learning guide](../../docs/learn/index.md) links to the notes and labs. The Wiki publishes them from these files.
 
-## Правила контента
+## Writing
 
-- Только конспект своими словами — не копировать текст курса дословно
-  большими фрагментами.
-- Лабораторные работы (PDF), вопросы knowledge-check и итоговый экзамен
-  **не конспектируются** — только упоминается их существование. Это
-  оценочный контент, который нужно проходить самостоятельно на портале.
-- Диаграммы/схемы из курса перерисовываются как Mermaid-диаграммы
-  (` ```mermaid ` code fence) прямо в тексте, а не копируются как картинки.
+- Write in English and explain concepts in your own words.
+- Leave course lab PDFs, knowledge checks and exam questions on the course portal. Mention them only where needed for context.
+- Draw original diagrams in fenced `mermaid` blocks.
+- Use Markdown compatible with GitHub Wiki and Obsidian. Separate lists from surrounding paragraphs with blank lines.
 
-## Формат Markdown
+## Validation
 
-Используй обычный Markdown, совместимый с GitHub Wiki и Obsidian. Отделяй списки от соседних абзацев пустой строкой.
-
-## Локальная проверка
-
-Запусти `python3 -B docs/wiki.py` из корня репозитория. Сборка берёт русские главы прямо из `notes/`.
-При добавлении главы обнови оглавления в `README.md` и `../../docs/en/learn/istio.md`, добавь английский перевод и зарегистрируй пару в `../../docs/catalog.py`.
+Register new pages in [the catalog](../../docs/catalog.py), link them from the chapter list or the learning guide and run `python3 -B docs/wiki.py` from the repository root.

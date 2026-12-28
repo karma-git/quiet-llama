@@ -1,43 +1,41 @@
 # Quiet Llama
 
-Плагины Headlamp и Vicinae, чарт Helm, навыки для агентов и практикум по Istio.
+Quiet Llama brings together Kubernetes tools, desktop automation and hands-on Istio labs. Each component has its own dependencies and build commands.
 
-**[GitHub Wiki](https://github.com/karma-git/quiet-llama/wiki)** · [Markdown](docs/README.md)
+**[GitHub Wiki](https://github.com/karma-git/quiet-llama/wiki)** · [User guide](https://github.com/karma-git/quiet-llama/wiki/Users) · [Developer guide](https://github.com/karma-git/quiet-llama/wiki/Developers) · [Learn Istio](https://github.com/karma-git/quiet-llama/wiki/Learn)
 
-| English | Русский |
+| Component | What you can do |
 | --- | --- |
-| [User guide](https://github.com/karma-git/quiet-llama/wiki/EN-Users) | [Пользователям](https://github.com/karma-git/quiet-llama/wiki/RU-Users) |
-| [Developer guide](https://github.com/karma-git/quiet-llama/wiki/EN-Developers) | [Разработчикам](https://github.com/karma-git/quiet-llama/wiki/RU-Developers) |
-| [Learn Istio](https://github.com/karma-git/quiet-llama/wiki/EN-Learn) | [Изучаем Istio](https://github.com/karma-git/quiet-llama/wiki/RU-Learn) |
+| [Headlamp Node Overview](headlamp/node-overview/README.md) | Map pods to nodes, compare resource usage and filter by namespace. |
+| [Headlamp Traefik](headlamp/traefik/README.md) | Trace requests to routes and inspect traffic metrics. |
+| [Helm Extra](charts/extra/README.md) | Deploy Kubernetes manifests from `extraDeploy` in a values file. |
+| [Vicinae Freefall](vicinae/freefall/README.md) | Run and stop Freefall tasks on Linux Wayland desktops, including COSMIC. |
+| [Freefall Agent Skill](docs/users/freefall.md) | Use an existing Freefall CLI or MCP connection from a coding agent. |
+| [Istio notes](notes/istio/README.md) | Study the mesh and [try the k3d lab](notes/istio/labs/1-istio-k3d/README.md) in a disposable cluster. |
 
-![Node Overview: карта подов, группировка нод по зонам и фильтр ns:payments](headlamp/node-overview/demo.gif)
+![Node Overview showing pods on nodes grouped by zone with the ns:payments filter](headlamp/node-overview/demo.gif)
 
-Node Overview в standalone-режиме на демонстрационных данных. [Попробовать на своём кластере](headlamp/node-overview/README.md#standalone-app).
+Node Overview runs here as a standalone app with sample data. [Try it on your cluster](headlamp/node-overview/README.md#standalone-app).
 
-- [Istio](notes/istio/README.md) — конспект и [лаба на k3d](notes/istio/labs/1-istio-k3d/README.md).
-- [Headlamp Node Overview](headlamp/node-overview/README.md) — карта нод и подов, метрики ресурсов и фильтры.
-- [Headlamp Traefik](headlamp/traefik/README.md) — обзор трафика и маршрутов Traefik.
-- [Helm Extra](charts/extra/README.md) — чарт для Kubernetes-манифестов из `extraDeploy`.
-- [Vicinae Freefall](vicinae/freefall/README.md) — расширение Vicinae для управления Freefall на Linux Wayland/COSMIC.
-- [Freefall Agent Skill](skills/freefall/SKILL.md) — управление рабочим столом через CLI или MCP из Codex, Claude Code и других агентов.
+## Freefall for coding agents
 
-У каждого плагина свои зависимости и команды сборки. Изменения в компоненты вносятся здесь; порядок публикации и переключения со старых репозиториев описан в [инструкции по релизам](RELEASING.md).
+The [skill](skills/freefall/SKILL.md) works with Codex, Claude Code and other agents that support `SKILL.md`, including agents running in Orca. It uses an existing [Freefall](https://github.com/walidboulanouar/freefall) installation or MCP connection. See the guides for [Linux and Vicinae](skills/freefall/references/linux.md), [macOS](skills/freefall/references/macos.md), [Windows](skills/freefall/references/windows.md) and [MCP](skills/freefall/references/mcp.md).
 
-## Freefall для агентов
-
-Навык использует уже установленный [Freefall](https://github.com/walidboulanouar/freefall) или подключённые инструменты MCP. Он подходит для Codex и Claude Code, в том числе внутри Orca. Поддержка режимов зависит от клиента. Подробности для [Linux и Vicinae](skills/freefall/references/linux.md), [macOS](skills/freefall/references/macos.md), [Windows](skills/freefall/references/windows.md) и [MCP](skills/freefall/references/mcp.md).
-
-Из корня этой копии репозитория установи навык для своего пользователя через [Skills CLI](https://github.com/vercel-labs/skills) с Node.js 22.20 или новее.
+With Node.js 22.20+ and the [Skills CLI](https://github.com/vercel-labs/skills), run this command from the repository root.
 
 ```sh
 npx skills@1.12.2 add . --skill freefall --global --agent codex claude-code
 ```
 
-Для установки с GitHub замени `.` на `karma-git/quiet-llama@<ref>`, где `<ref>` обозначает ветку, тег или коммит с каталогом `skills/freefall`. Без Node.js можно скопировать этот каталог целиком в `~/.agents/skills/freefall` и подключить его к `~/.claude/skills/freefall` симлинком.
+To install from GitHub, replace `.` with `karma-git/quiet-llama@<ref>` and choose a branch, tag or commit containing `skills/freefall`. For a manual installation, copy the full directory to `~/.agents/skills/freefall` and link it to `~/.claude/skills/freefall` for Claude Code. Back up any custom installation first.
 
-В новом чате попробуй «Через Freefall проверь, какие клиенты установлены. Экран не захватывай». Для проверки из репозитория достаточно Python 3.9+ без дополнительных библиотек.
+In a new chat, try “Use Freefall to check which clients are installed. Do not capture the screen.” You can also check the helper from this checkout with Python 3.9+.
 
 ```sh
 python3 skills/freefall/scripts/freefall_skill.py detect
 python3 -B -m unittest discover -s tests/skills -p 'test_freefall.py'
 ```
+
+## Contributing
+
+Start with the [developer guide](docs/developers/index.md). The [release guide](RELEASING.md) covers component tags, publishing and migration from the standalone repositories. To change the Wiki, [edit the Markdown sources](docs/developers/wiki.md).

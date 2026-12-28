@@ -1,0 +1,31 @@
+name: Freefall Agent Skill
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'skills/freefall/**'
+      - 'tests/skills/test_freefall.py'
+      - '.github/workflows/skills-freefall.yml'
+  pull_request:
+    paths:
+      - 'skills/freefall/**'
+      - 'tests/skills/test_freefall.py'
+      - '.github/workflows/skills-freefall.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  helper:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -B -m unittest discover -s tests/skills -p test_freefall.py
+      - run: python skills/freefall/scripts/freefall_skill.py detect

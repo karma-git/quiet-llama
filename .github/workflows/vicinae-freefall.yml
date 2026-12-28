@@ -1,0 +1,34 @@
+name: vicinae-freefall CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'vicinae/freefall/**'
+      - '.github/workflows/vicinae-freefall.yml'
+  pull_request:
+    paths:
+      - 'vicinae/freefall/**'
+      - '.github/workflows/vicinae-freefall.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    defaults:
+      run:
+        working-directory: vicinae/freefall
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vicinae/freefall/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx vici build

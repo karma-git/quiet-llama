@@ -1,0 +1,3 @@
+interface:
+  display_name: "Freefall"
+  short_description: "Run and verify Freefall desktop tasks via CLI or MCP"

@@ -15,6 +15,7 @@ Choose a guide to install a tool, contribute a change or practice with Istio.
 | Headlamp | [Node Overview](../headlamp/node-overview/README.md) · [Traefik](../headlamp/traefik/README.md) |
 | Helm | [Extra chart](../charts/extra/README.md) |
 | Freefall | [Vicinae extension](../vicinae/freefall/README.md) · [Agent Skill](users/freefall.md) |
+| Bitwarden Secrets | [Agent Skill](users/bws-secrets.md) |
 | Istio | [Chapter list](../notes/istio/README.md) · [k3d lab](../notes/istio/labs/1-istio-k3d/README.md) |
 
 [Repository](https://github.com/karma-git/quiet-llama) · [Releases](https://github.com/karma-git/quiet-llama/releases) · [Issues](https://github.com/karma-git/quiet-llama/issues) · [Edit the Wiki](developers/wiki.md)

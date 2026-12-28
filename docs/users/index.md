@@ -20,4 +20,10 @@ For your first check, run `detect` in the skill guide. A real dry run may share 
 
 [Linux](../../skills/freefall/references/linux.md) · [macOS](../../skills/freefall/references/macos.md) · [Windows](../../skills/freefall/references/windows.md) · [MCP](../../skills/freefall/references/mcp.md)
 
+## Secrets management
+
+[Bitwarden Secrets Agent Skill](bws-secrets.md) pairs the `bws` CLI with `with-secrets` so coding agents run commands with scoped project secrets injected into child process RAM while `BWS_ACCESS_TOKEN` stays in the OS keyring.
+
+[Bitwarden setup](../../skills/bws-secrets/references/bitwarden-setup.md) · [Linux and macOS](../../skills/bws-secrets/references/platforms.md)
+
 [Developer guide](../developers/index.md) · [Learn Istio](../learn/index.md)

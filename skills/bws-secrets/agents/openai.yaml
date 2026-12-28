@@ -1,0 +1,3 @@
+interface:
+  display_name: "Bitwarden Secrets"
+  short_description: "Run commands with Bitwarden Secrets Manager secrets without exposing values"

@@ -57,6 +57,9 @@ class CatalogTests(unittest.TestCase):
             "Istio",
             "Istio-k3d",
             "Freefall",
+            "BWS-Secrets",
+            "BWS-Secrets-Setup",
+            "BWS-Secrets-Platforms",
             "Vicinae",
             "Releases",
             "Wiki",
@@ -71,6 +74,7 @@ class CatalogTests(unittest.TestCase):
             self.pages["Istio-k3d.md"],
         )
         self.assertIn("/tree/main/skills/freefall)", self.pages["Freefall.md"])
+        self.assertIn("/tree/main/skills/bws-secrets)", self.pages["BWS-Secrets.md"])
         self.assertIn(wiki.WIKI + "Releases)", self.pages["Node-Overview.md"])
 
     def test_missing_or_duplicate_source_fails(self):

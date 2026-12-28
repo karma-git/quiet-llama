@@ -1,6 +1,8 @@
 # Freefall for Vicinae
 
-TypeScript/React UI extension for [Vicinae](https://vicinae.com) (`v0.31+`) to control [Freefall](https://github.com/freefall-ai/freefall) on Linux Wayland/COSMIC.
+TypeScript/React UI extension for [Vicinae](https://vicinae.com) (`v0.31+`) to control [Freefall](https://github.com/walidboulanouar/freefall) on Linux Wayland/COSMIC.
+
+The optional [Freefall Agent Skill](../../skills/freefall/SKILL.md) lets a coding agent reuse the Brain already running in Control Center. Its [Linux guide](../../skills/freefall/references/linux.md) explains the `--vicinae` option and how to preview a command without starting a session. The launcher and the skill install independently.
 
 ## Commands
 

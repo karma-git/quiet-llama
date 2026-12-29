@@ -11,6 +11,7 @@ Quiet Llama brings together Kubernetes tools, desktop automation and hands-on Is
 | [Helm Extra](charts/extra/README.md) | Deploy Kubernetes manifests from `extraDeploy` in a values file. |
 | [Vicinae Freefall](vicinae/freefall/README.md) | Run and stop Freefall tasks on Linux Wayland desktops, including COSMIC. |
 | [Freefall Agent Skill](docs/users/freefall.md) | Use an existing Freefall CLI or MCP connection from a coding agent. |
+| [Bitwarden Secrets Agent Skill](docs/users/bws-secrets.md) | Inject Bitwarden Secrets Manager secrets into commands via the OS keyring without exposing values. |
 | [Istio notes](notes/istio/README.md) | Study the mesh and [try the k3d lab](notes/istio/labs/1-istio-k3d/README.md) in a disposable cluster. |
 
 ![Node Overview showing pods on nodes grouped by zone with the ns:payments filter](headlamp/node-overview/demo.gif)
@@ -34,6 +35,15 @@ In a new chat, try “Use Freefall to check which clients are installed. Do not 
 ```sh
 python3 skills/freefall/scripts/freefall_skill.py detect
 python3 -B -m unittest discover -s tests/skills -p 'test_freefall.py'
+```
+
+## Bitwarden Secrets for coding agents
+
+The [Bitwarden Secrets skill](skills/bws-secrets/SKILL.md) and its `with-secrets` CLI keep `BWS_ACCESS_TOKEN` in the OS keyring (`secret-tool` on Linux, Keychain on macOS) and inject scoped Bitwarden Secrets Manager project secrets directly into child process RAM. See the guides for [Bitwarden setup](skills/bws-secrets/references/bitwarden-setup.md) and [Linux and macOS](skills/bws-secrets/references/platforms.md).
+
+```sh
+npx skills@1.12.2 add . --skill bws-secrets --global --agent codex claude-code
+python3 -B -m unittest discover -s tests/skills -p 'test_bws_secrets.py'
 ```
 
 ## Contributing

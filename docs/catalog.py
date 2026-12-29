@@ -22,6 +22,9 @@ TOPICS = {
         "Freefall-macOS": "skills/freefall/references/macos.md",
         "Freefall-Windows": "skills/freefall/references/windows.md",
         "Freefall-MCP": "skills/freefall/references/mcp.md",
+        "BWS-Secrets": "docs/users/bws-secrets.md",
+        "BWS-Secrets-Setup": "skills/bws-secrets/references/bitwarden-setup.md",
+        "BWS-Secrets-Platforms": "skills/bws-secrets/references/platforms.md",
     },
     "Developers": {
         "Developers": "docs/developers/index.md",

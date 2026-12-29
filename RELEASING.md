@@ -6,6 +6,7 @@ Each component has its own version and tag prefix. Choose a tag that runs only t
 | --- | --- | --- |
 | `headlamp/node-overview` | `headlamp-node-overview-vX.Y.Z` | [v0.2.1](https://github.com/karma-git/quiet-llama/releases/tag/headlamp-node-overview-v0.2.1) |
 | `headlamp/traefik` | `headlamp-traefik-plugin-vX.Y.Z` | [v0.1.1](https://github.com/karma-git/quiet-llama/releases/tag/headlamp-traefik-plugin-v0.1.1) |
+| `charts/app` | `helm-app-vX.Y.Z` | Pending |
 | `charts/extra` | `helm-extra-vX.Y.Z` | [0.1.2](https://github.com/karma-git/quiet-llama/tree/helm-extra-v0.1.2/charts/extra) |
 
 ## Headlamp
@@ -15,6 +16,10 @@ Each component has its own version and tag prefix. Choose a tag that runs only t
 3. Update the version, date, archive URL and checksum in `artifacthub-pkg.yml` in a separate PR. For the first release also update the download links in the plugin README. Keep existing links until the replacement archive is available.
 
 The existing Artifact Hub registrations should point to the `headlamp/node-overview` and `headlamp/traefik` directories on `main`, retaining the original `repositoryID` values. Verify indexing and installation in Headlamp for both entries.
+
+## Helm App
+
+Update the version in [Chart.yaml](charts/app/Chart.yaml) and tag the release with `helm-app-vX.Y.Z`. The workflow runs `helm lint`, the contract test suite, `kubeconform` manifest validation, and publishes to `oci://ghcr.io/karma-git/charts/app` using `GITHUB_TOKEN`. Check that the GHCR package is public and grants `quiet-llama` write access under Manage Actions access, then test `helm pull` without authentication after publication.
 
 ## Helm Extra
 

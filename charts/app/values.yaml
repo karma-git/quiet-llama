@@ -1,0 +1,307 @@
+# Universal Application Chart values.
+# Minimal Go appkit service only needs `image.repository` plus `image.tag` or `image.digest`
+# (and optional `routes`, `migration`, `sealedSecrets`, `secretFiles`).
+
+nameOverride: ""
+fullnameOverride: ""
+
+commonLabels: {}
+commonAnnotations: {}
+
+appkitDefaults: true
+
+image:
+  repository: ""
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+replicaCount: 2
+
+# Primary workload controller type:
+# Deployment (default) | Rollout (Argo Rollouts) | StatefulSet | DaemonSet | Job | CronJob
+workload:
+  kind: Deployment
+  # Strategy for Deployment (RollingUpdate/Recreate) or Argo Rollout (canary/blueGreen).
+  strategy: {}
+  statefulSet:
+    serviceName: ""
+    podManagementPolicy: OrderedReady
+    updateStrategy: {}
+    volumeClaimTemplates: []
+  daemonSet:
+    updateStrategy: {}
+  job:
+    backoffLimit: 3
+    activeDeadlineSeconds: 600
+    ttlSecondsAfterFinished: 600
+    restartPolicy: Never
+    completions: 1
+    parallelism: 1
+  cronJob:
+    schedule: "*/5 * * * *"
+    timeZone: ""
+    concurrencyPolicy: Forbid
+    successfulJobsHistoryLimit: 3
+    failedJobsHistoryLimit: 1
+    suspend: false
+
+command: []
+# When null/omitted, defaults to ["serve"] when appkitDefaults=true, or omitted when appkitDefaults=false.
+# Set [] explicitly to omit args even when appkitDefaults=true.
+args: null
+
+# 5-port North-South / East-West contract.
+# When enabled is null/omitted: http, grpc, httpInternal, and admin default to true when appkitDefaults=true
+# (mcp is always opt-in and defaults to false); all default ports are disabled when appkitDefaults=false
+# unless explicitly set to enabled: true.
+ports:
+  http:
+    enabled: null
+    port: 8080
+    appProtocol: http
+  grpc:
+    enabled: null
+    port: 8081
+    appProtocol: grpc
+  httpInternal:
+    enabled: null
+    port: 8082
+    appProtocol: http
+  mcp:
+    enabled: false
+    port: 8083
+    appProtocol: http
+  admin:
+    enabled: null
+    port: 9090
+    appProtocol: http
+  extra: []
+
+service:
+  # When null/omitted, Service is auto-enabled for non-batch workloads that expose at least one port,
+  # and disabled for Job/CronJob or portless workloads.
+  enabled: null
+  type: ClusterIP
+  clusterIP: ""
+  annotations: {}
+
+# When enabled is null/omitted, probes default to true when appkitDefaults=true and false when appkitDefaults=false.
+probes:
+  liveness:
+    enabled: null
+    path: /healthz
+    port: admin
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+  readiness:
+    enabled: null
+    path: /readyz
+    port: admin
+    initialDelaySeconds: 3
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 3
+  startup:
+    enabled: null
+    path: /healthz
+    port: admin
+    initialDelaySeconds: 2
+    periodSeconds: 2
+    timeoutSeconds: 2
+    failureThreshold: 30
+
+lifecycle:
+  terminationGracePeriodSeconds: 30
+  shutdownTimeout: "25s"
+  shutdownDelay: "3s"
+
+# Non-secret environment variables (highest precedence over secretFiles and appkitDefaults).
+env: {}
+
+# Reference existing Kubernetes Secrets / ConfigMaps (no plaintext secrets allowed).
+envFromSecrets: []
+envFromConfigMaps: []
+
+# Mount Secret keys under /var/run/secrets/app/<secretName>/<key> and inject <env> pointing to the file.
+secretFiles: []
+
+# Render bitnami.com/v1alpha1 SealedSecret objects alongside the workload (encryptedData ONLY; plaintext forbidden).
+sealedSecrets: {}
+
+# Pre-deployment migration Job running `<binary> migrate up` (or custom `command` + `args`).
+migration:
+  enabled: false
+  # Hook annotation style: helm (default, works with Helm and Argo CD) | argocd | none
+  hook: helm
+  # Optional dedicated ServiceAccount for migrations (separates DDL privileges from runtime pods).
+  serviceAccountName: ""
+  # Optional dedicated secretFiles for migrations; when empty, inherits top-level secretFiles.
+  secretFiles: []
+  # Empty uses the image ENTRYPOINT, independently of the workload command.
+  command: []
+  # The default selects the appkit migration subcommand. Set [] to omit args.
+  args:
+    - migrate
+    - up
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 600
+  annotations: {}
+  resources: {}
+
+# Each route targets its dedicated service port.
+routes:
+  # Each enabled route uses Traefik unless it supplies an explicit gatewayRef.
+  # Optional namespace-local TLS Secret fallback for Traefik routes with tls enabled.
+  tlsSecretName: ""
+  public:
+    enabled: false
+    hostnames: []
+    pathPrefix: /
+    pathType: PathPrefix
+    entryPoints:
+      - websecure
+    tls: true
+    tlsSecretName: ""
+    middlewares: []
+    annotations: {}
+  grpc:
+    enabled: false
+    hostnames: []
+    entryPoints:
+      - websecure
+    tls: true
+    tlsSecretName: ""
+    middlewares: []
+    annotations: {}
+  internal:
+    enabled: false
+    hostnames: []
+    pathPrefix: /
+    pathType: PathPrefix
+    entryPoints:
+      - websecure
+    tls: true
+    tlsSecretName: ""
+    middlewares: []
+    annotations: {}
+  mcp:
+    enabled: false
+    hostnames: []
+    pathPrefix: /mcp
+    pathType: PathPrefix
+    entryPoints:
+      - websecure
+    tls: true
+    tlsSecretName: ""
+    middlewares: []
+    annotations: {}
+  # Optional Ingress fallback for clusters without Gateway API CRDs (targets public http port).
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts: []
+    tls: []
+
+# Prometheus Operator ServiceMonitor (opt-in; requires monitoring.coreos.com/v1 CRD).
+metrics:
+  enabled: false
+  path: /metrics
+  interval: 30s
+  scrapeTimeout: 10s
+  labels: {}
+
+# Default-deny NetworkPolicy baseline.
+# Allows CoreDNS by default; opt in to Istio Ambient HBONE (15008), istiod, admin metrics,
+# route ingress controllers, and explicit ingress/egress allow rules.
+networkPolicy:
+  enabled: true
+  allowDns: true
+  allowAmbientHbone: false
+  allowIstiod: false
+  monitoringNamespace: monitoring
+  traefik:
+    namespace: traefik
+    # When null/omitted, defaults to {app.kubernetes.io/name: traefik}. Set {} to match all pods in the namespace.
+    podLabels: null
+  ingressController:
+    namespace: ""
+    podLabels: {}
+  ingress: []
+  egress: []
+
+# Istio Ambient L4 AuthorizationPolicy enforced by ztunnel (SPIFFE ID + port).
+authorizationPolicy:
+  enabled: false
+  rules: []
+
+otel:
+  endpoint: ""
+  resourceAttributes: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  automount: false
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+pdb:
+  enabled: false
+  minAvailable: 1
+
+hpa:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 75
+
+reloader:
+  enabled: false
+
+backstage:
+  kubernetesId: ""
+  system: ""
+
+podAnnotations: {}
+podLabels: {}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+
+extraVolumes: []
+extraVolumeMounts: []
+initContainers: []
+sidecars: []
+
+# Bitnami-style tpl extraDeploy escape hatch for CronJobs, NetworkPolicies, ScaledObjects, custom CRDs.
+extraDeploy: []

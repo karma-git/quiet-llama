@@ -8,6 +8,7 @@ Quiet Llama brings together Kubernetes tools, desktop automation and hands-on Is
 | --- | --- |
 | [Headlamp Node Overview](headlamp/node-overview/README.md) | Map pods to nodes, compare resource usage and filter by namespace. |
 | [Headlamp Traefik](headlamp/traefik/README.md) | Trace requests to routes and inspect traffic metrics. |
+| [Helm App](charts/app/README.md) | Deploy single-process services with appkit defaults, Traefik/Gateway API routes, PreSync migrations, and Sealed Secrets. |
 | [Helm Extra](charts/extra/README.md) | Deploy Kubernetes manifests from `extraDeploy` in a values file. |
 | [Vicinae Freefall](vicinae/freefall/README.md) | Run and stop Freefall tasks on Linux Wayland desktops, including COSMIC. |
 | [Freefall Agent Skill](docs/users/freefall.md) | Use an existing Freefall CLI or MCP connection from a coding agent. |

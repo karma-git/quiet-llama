@@ -1,0 +1,143 @@
+{{- $ports := (include "app.routePorts" . | fromJson) }}
+{{- $contours := dict "public" "public" "internal" "internal-http" "grpc" "internal-grpc" "mcp" "internal-mcp" }}
+{{- range $name, $portName := $ports }}
+{{- $route := index $.Values.routes $name }}
+{{- if $route.enabled }}
+{{- $public := $.Values.routes.public }}
+{{- if and (ne $name "public") $public.enabled $public.gatewayRef $route.gatewayRef }}
+{{- if and (eq $route.gatewayRef.name $public.gatewayRef.name) (eq (default $.Release.Namespace $route.gatewayRef.namespace) (default $.Release.Namespace $public.gatewayRef.namespace)) }}
+{{- fail "routes.public must not share a Gateway with internal, grpc or mcp routes" }}
+{{- end }}
+{{- end }}
+{{- $port := index $.Values.ports $portName }}
+{{- if not (include "app.portEnabled" (dict "root" $ "name" $portName)) }}
+{{- fail (printf "routes.%s.enabled requires ports.%s.enabled=true" $name $portName) }}
+{{- end }}
+{{- $grpc := eq $name "grpc" }}
+{{- $annotations := mergeOverwrite (dict) $.Values.commonAnnotations $route.annotations }}
+---
+{{- if $route.gatewayRef }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: {{ ternary "GRPCRoute" "HTTPRoute" $grpc }}
+{{- else }}
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+{{- end }}
+metadata:
+  name: {{ printf "%s-%s" (include "app.fullname" $ | trunc 54 | trimSuffix "-") $name }}
+  labels:
+    {{- include "app.labels" $ | nindent 4 }}
+    app.karma-git.github.io/route-contour: {{ index $contours $name }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if $route.gatewayRef }}
+  parentRefs:
+    - {{- toYaml $route.gatewayRef | nindent 6 }}
+  {{- with $route.hostnames }}
+  hostnames: {{ . | toJson }}
+  {{- end }}
+  rules:
+    - backendRefs:
+        - name: {{ include "app.fullname" $ }}
+          port: {{ $port.port }}
+      {{- if not $grpc }}
+      matches:
+        - path:
+            type: {{ $route.pathType }}
+            value: {{ $route.pathPrefix | quote }}
+      {{- end }}
+  {{- else }}
+  {{- if not $route.hostnames }}{{ fail (printf "routes.%s.hostnames required for Traefik" $name) }}{{ end }}
+  entryPoints: {{ default (list "websecure") $route.entryPoints | toJson }}
+  {{- $tls := true }}
+  {{- if hasKey $route "tls" }}{{- $tls = $route.tls }}{{- end }}
+  {{- $tlsSecret := $route.tlsSecretName | default $.Values.routes.tlsSecretName }}
+  {{- if kindIs "map" $tls }}
+    {{- if or (not (hasKey $tls "enabled")) $tls.enabled }}
+      {{- $tlsObj := omit $tls "enabled" }}
+      {{- if and (not (index $tlsObj "secretName")) $tlsSecret }}
+        {{- $_ := set $tlsObj "secretName" $tlsSecret }}
+      {{- end }}
+      {{- if gt (len $tlsObj) 0 }}
+  tls:
+        {{- toYaml $tlsObj | nindent 4 }}
+      {{- else }}
+  tls: {}
+      {{- end }}
+    {{- end }}
+  {{- else if $tls }}
+  tls: {{ if $tlsSecret }}{secretName: {{ $tlsSecret | quote }}}{{ else }}{}{{ end }}
+  {{- end }}
+  routes:
+    {{- range $host := $route.hostnames }}
+    {{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $host) }}
+    {{- fail (printf "routes.%s.hostnames requires exact DNS names" $name) }}
+    {{- end }}
+    - kind: Rule
+      {{- if $grpc }}
+      match: Host(`{{ $host }}`) && HeaderRegexp(`Content-Type`, `^application/grpc([+;]|$)`)
+      {{- else }}
+      {{- $matcher := index (dict "PathPrefix" "PathPrefix" "Exact" "Path" "RegularExpression" "PathRegexp") $route.pathType }}
+      match: {{ printf "Host(`%s`) && %s(%q)" $host $matcher $route.pathPrefix | quote }}
+      {{- end }}
+      {{- with $route.middlewares }}
+      middlewares:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      services:
+        - name: {{ include "app.fullname" $ }}
+          port: {{ $port.port }}
+          {{- if $grpc }}
+          scheme: h2c
+          {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- end }}
+---
+{{- if .Values.routes.ingress.enabled }}
+{{- if not (include "app.portEnabled" (dict "root" . "name" "http")) }}
+{{- fail "routes.ingress.enabled requires ports.http.enabled=true" }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "app.fullname" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  {{- if or .Values.commonAnnotations .Values.routes.ingress.annotations }}
+  annotations:
+    {{- with .Values.commonAnnotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- with .Values.routes.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  {{- if .Values.routes.ingress.className }}
+  ingressClassName: {{ .Values.routes.ingress.className }}
+  {{- end }}
+  {{- with .Values.routes.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.routes.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ default "Prefix" .pathType }}
+            backend:
+              service:
+                name: {{ include "app.fullname" $ }}
+                port:
+                  number: {{ $.Values.ports.http.port }}
+          {{- end }}
+    {{- end }}
+{{- end }}

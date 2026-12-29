@@ -1,4 +1,7 @@
 {{- if include "app.serviceEnabled" . }}
+{{- if not (include "app.hasAnyPort" .) }}
+{{- fail "service.enabled=true requires at least one enabled port" }}
+{{- end }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -22,35 +25,35 @@ spec:
   selector:
     {{- include "app.selectorLabels" . | nindent 4 }}
   ports:
-    {{- if .Values.ports.http.enabled }}
+    {{- if include "app.portEnabled" (dict "root" . "name" "http") }}
     - name: http
       port: {{ .Values.ports.http.port }}
       targetPort: http
       protocol: TCP
       appProtocol: {{ default "http" .Values.ports.http.appProtocol }}
     {{- end }}
-    {{- if .Values.ports.grpc.enabled }}
+    {{- if include "app.portEnabled" (dict "root" . "name" "grpc") }}
     - name: grpc
       port: {{ .Values.ports.grpc.port }}
       targetPort: grpc
       protocol: TCP
       appProtocol: {{ default "grpc" .Values.ports.grpc.appProtocol }}
     {{- end }}
-    {{- if .Values.ports.httpInternal.enabled }}
+    {{- if include "app.portEnabled" (dict "root" . "name" "httpInternal") }}
     - name: http-internal
       port: {{ .Values.ports.httpInternal.port }}
       targetPort: http-internal
       protocol: TCP
       appProtocol: {{ default "http" .Values.ports.httpInternal.appProtocol }}
     {{- end }}
-    {{- if .Values.ports.mcp.enabled }}
+    {{- if include "app.portEnabled" (dict "root" . "name" "mcp") }}
     - name: mcp
       port: {{ .Values.ports.mcp.port }}
       targetPort: mcp
       protocol: TCP
       appProtocol: {{ default "http" .Values.ports.mcp.appProtocol }}
     {{- end }}
-    {{- if .Values.ports.admin.enabled }}
+    {{- if include "app.portEnabled" (dict "root" . "name" "admin") }}
     - name: admin
       port: {{ .Values.ports.admin.port }}
       targetPort: admin

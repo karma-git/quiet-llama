@@ -19,7 +19,7 @@ The existing Artifact Hub registrations should point to the `headlamp/node-overv
 
 ## Helm App
 
-Update the version in [Chart.yaml](charts/app/Chart.yaml) and tag the release with `helm-app-vX.Y.Z`. The workflow runs `helm lint`, the contract test suite, and publishes to `oci://ghcr.io/karma-git/charts/app` using `GITHUB_TOKEN`. Check that the GHCR package is public and grants `quiet-llama` write access under Manage Actions access, then test `helm pull` without authentication after publication.
+Update the version in [Chart.yaml](charts/app/Chart.yaml) and tag the release with `helm-app-vX.Y.Z`. The workflow runs `helm lint`, the contract test suite, `kubeconform` manifest validation, and publishes to `oci://ghcr.io/karma-git/charts/app` using `GITHUB_TOKEN`. Check that the GHCR package is public and grants `quiet-llama` write access under Manage Actions access, then test `helm pull` without authentication after publication.
 
 ## Helm Extra
 

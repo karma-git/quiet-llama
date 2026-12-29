@@ -1,4 +1,4 @@
-{{- if and .Values.metrics.enabled .Values.ports.admin.enabled (include "app.serviceEnabled" .) }}
+{{- if and .Values.metrics.enabled (include "app.portEnabled" (dict "root" . "name" "admin")) (include "app.serviceEnabled" .) }}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:

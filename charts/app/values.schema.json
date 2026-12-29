@@ -12,7 +12,10 @@
       "additionalProperties": false,
       "properties": {
         "enabled": {
-          "type": "boolean"
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "port": {
           "type": "integer",
@@ -30,7 +33,10 @@
       "additionalProperties": false,
       "properties": {
         "enabled": {
-          "type": "boolean"
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "path": {
           "type": "string",
@@ -86,6 +92,58 @@
         }
       }
     },
+    "secretName": {
+      "type": "string",
+      "maxLength": 63,
+      "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+    },
+    "traefikTls": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object"
+        }
+      ]
+    },
+    "traefikMiddleware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "namespace": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "namespacePodSelector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "pattern": "^(|[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)$"
+        },
+        "podLabels": {
+          "oneOf": [
+            {
+              "$ref": "#/definitions/stringMap"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "httpRouteSpec": {
       "type": "object",
       "additionalProperties": false,
@@ -114,6 +172,26 @@
             "Exact",
             "RegularExpression"
           ]
+        },
+        "entryPoints": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "tls": {
+          "$ref": "#/definitions/traefikTls"
+        },
+        "tlsSecretName": {
+          "$ref": "#/definitions/secretName"
+        },
+        "middlewares": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/traefikMiddleware"
+          }
         },
         "annotations": {
           "type": "object",
@@ -151,6 +229,30 @@
       "additionalProperties": false,
       "required": [
         "repository"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "tag"
+          ],
+          "properties": {
+            "tag": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "required": [
+            "digest"
+          ],
+          "properties": {
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$"
+            }
+          }
+        }
       ],
       "properties": {
         "repository": {
@@ -325,7 +427,10 @@
       }
     },
     "args": {
-      "type": "array",
+      "type": [
+        "array",
+        "null"
+      ],
       "items": {
         "type": "string"
       }
@@ -577,6 +682,14 @@
         "enabled": {
           "type": "boolean"
         },
+        "hook": {
+          "type": "string",
+          "enum": [
+            "helm",
+            "argocd",
+            "none"
+          ]
+        },
         "command": {
           "type": "array",
           "items": {
@@ -648,9 +761,7 @@
       "additionalProperties": false,
       "properties": {
         "tlsSecretName": {
-          "type": "string",
-          "maxLength": 63,
-          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+          "$ref": "#/definitions/secretName"
         },
         "public": {
           "$ref": "#/definitions/httpRouteSpec"
@@ -670,6 +781,26 @@
               "items": {
                 "type": "string",
                 "minLength": 1
+              }
+            },
+            "entryPoints": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "tls": {
+              "$ref": "#/definitions/traefikTls"
+            },
+            "tlsSecretName": {
+              "$ref": "#/definitions/secretName"
+            },
+            "middlewares": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/traefikMiddleware"
               }
             },
             "annotations": {
@@ -787,6 +918,12 @@
         "monitoringNamespace": {
           "type": "string",
           "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+        },
+        "traefik": {
+          "$ref": "#/definitions/namespacePodSelector"
+        },
+        "ingressController": {
+          "$ref": "#/definitions/namespacePodSelector"
         },
         "ingress": {
           "type": "array",

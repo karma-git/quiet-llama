@@ -10,7 +10,7 @@
 {{- end }}
 {{- end }}
 {{- $port := index $.Values.ports $portName }}
-{{- if not $port.enabled }}
+{{- if not (include "app.portEnabled" (dict "root" $ "name" $portName)) }}
 {{- fail (printf "routes.%s.enabled requires ports.%s.enabled=true" $name $portName) }}
 {{- end }}
 {{- $grpc := eq $name "grpc" }}
@@ -51,9 +51,25 @@ spec:
       {{- end }}
   {{- else }}
   {{- if not $route.hostnames }}{{ fail (printf "routes.%s.hostnames required for Traefik" $name) }}{{ end }}
-  entryPoints: [{{ ternary "web" "websecure" (eq $name "public") }}]
-  {{- if ne $name "public" }}
-  tls: {{ if $.Values.routes.tlsSecretName }}{secretName: {{ $.Values.routes.tlsSecretName | quote }}}{{ else }}{}{{ end }}
+  entryPoints: {{ default (list "websecure") $route.entryPoints | toJson }}
+  {{- $tls := true }}
+  {{- if hasKey $route "tls" }}{{- $tls = $route.tls }}{{- end }}
+  {{- $tlsSecret := $route.tlsSecretName | default $.Values.routes.tlsSecretName }}
+  {{- if kindIs "map" $tls }}
+    {{- if or (not (hasKey $tls "enabled")) $tls.enabled }}
+      {{- $tlsObj := omit $tls "enabled" }}
+      {{- if and (not (index $tlsObj "secretName")) $tlsSecret }}
+        {{- $_ := set $tlsObj "secretName" $tlsSecret }}
+      {{- end }}
+      {{- if gt (len $tlsObj) 0 }}
+  tls:
+        {{- toYaml $tlsObj | nindent 4 }}
+      {{- else }}
+  tls: {}
+      {{- end }}
+    {{- end }}
+  {{- else if $tls }}
+  tls: {{ if $tlsSecret }}{secretName: {{ $tlsSecret | quote }}}{{ else }}{}{{ end }}
   {{- end }}
   routes:
     {{- range $host := $route.hostnames }}
@@ -67,6 +83,10 @@ spec:
       {{- $matcher := index (dict "PathPrefix" "PathPrefix" "Exact" "Path" "RegularExpression" "PathRegexp") $route.pathType }}
       match: {{ printf "Host(`%s`) && %s(%q)" $host $matcher $route.pathPrefix | quote }}
       {{- end }}
+      {{- with $route.middlewares }}
+      middlewares:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       services:
         - name: {{ include "app.fullname" $ }}
           port: {{ $port.port }}
@@ -79,7 +99,7 @@ spec:
 {{- end }}
 ---
 {{- if .Values.routes.ingress.enabled }}
-{{- if not .Values.ports.http.enabled }}
+{{- if not (include "app.portEnabled" (dict "root" . "name" "http")) }}
 {{- fail "routes.ingress.enabled requires ports.http.enabled=true" }}
 {{- end }}
 apiVersion: networking.k8s.io/v1

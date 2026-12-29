@@ -1,5 +1,32 @@
 {{- if .Values.networkPolicy.enabled }}
 {{- $np := .Values.networkPolicy }}
+{{- $traefikPodLabels := dict "app.kubernetes.io/name" "traefik" }}
+{{- if kindIs "map" $np.traefik.podLabels }}
+{{- $traefikPodLabels = $np.traefik.podLabels }}
+{{- end }}
+{{- $traefikPeer := dict }}
+{{- if $np.traefik.namespace }}
+{{- $_ := set $traefikPeer "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" $np.traefik.namespace)) }}
+{{- end }}
+{{- if gt (len $traefikPodLabels) 0 }}
+{{- $_ := set $traefikPeer "podSelector" (dict "matchLabels" $traefikPodLabels) }}
+{{- end }}
+{{- $ingressCtrlPeer := dict }}
+{{- if $np.ingressController.namespace }}
+{{- $_ := set $ingressCtrlPeer "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" $np.ingressController.namespace)) }}
+{{- end }}
+{{- if $np.ingressController.podLabels }}
+{{- $_ := set $ingressCtrlPeer "podSelector" (dict "matchLabels" $np.ingressController.podLabels) }}
+{{- end }}
+{{- $hasRouteIngress := false }}
+{{- range $name, $portName := (include "app.routePorts" . | fromJson) }}
+  {{- $route := index $.Values.routes $name }}
+  {{- if and $route.enabled (or $route.gatewayRef (gt (len $traefikPeer) 0)) }}
+    {{- $hasRouteIngress = true }}
+  {{- end }}
+{{- end }}
+{{- $hasIngressCtrl := and .Values.routes.ingress.enabled (gt (len $ingressCtrlPeer) 0) }}
+{{- $hasMetricsIngress := and .Values.metrics.enabled (include "app.portEnabled" (dict "root" . "name" "admin")) }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -17,7 +44,7 @@ spec:
   policyTypes:
     - Ingress
     - Egress
-  {{- $hasIngress := or $np.allowAmbientHbone (and .Values.metrics.enabled .Values.ports.admin.enabled) .Values.routes.public.enabled .Values.routes.grpc.enabled .Values.routes.internal.enabled .Values.routes.mcp.enabled (gt (len $np.ingress) 0) }}
+  {{- $hasIngress := or $np.allowAmbientHbone $hasMetricsIngress $hasRouteIngress $hasIngressCtrl (gt (len $np.ingress) 0) }}
   {{- if $hasIngress }}
   ingress:
     {{- if $np.allowAmbientHbone }}
@@ -35,7 +62,7 @@ spec:
         - protocol: TCP
           port: 15008
     {{- end }}
-    {{- if and .Values.metrics.enabled .Values.ports.admin.enabled }}
+    {{- if $hasMetricsIngress }}
     - from:
         - namespaceSelector:
             matchLabels:
@@ -47,19 +74,29 @@ spec:
     {{- range $name, $portName := (include "app.routePorts" . | fromJson) }}
     {{- $route := index $.Values.routes $name }}
     {{- if $route.enabled }}
+      {{- if $route.gatewayRef }}
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ if $route.gatewayRef }}{{ $route.gatewayRef.namespace | default $.Release.Namespace }}{{ else }}traefik{{ end }}
-          {{- if not $route.gatewayRef }}
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: traefik
-          {{- end }}
+              kubernetes.io/metadata.name: {{ $route.gatewayRef.namespace | default $.Release.Namespace }}
       ports:
         - protocol: TCP
           port: {{ (index $.Values.ports $portName).port }}
+      {{- else if gt (len $traefikPeer) 0 }}
+    - from:
+        {{- toYaml (list $traefikPeer) | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ (index $.Values.ports $portName).port }}
+      {{- end }}
     {{- end }}
+    {{- end }}
+    {{- if $hasIngressCtrl }}
+    - from:
+        {{- toYaml (list $ingressCtrlPeer) | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.ports.http.port }}
     {{- end }}
     {{- with $np.ingress }}
     {{- toYaml . | nindent 4 }}

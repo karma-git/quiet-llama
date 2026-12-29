@@ -1,4 +1,6 @@
 {{- if .Values.migration.enabled }}
+{{- $hook := default "helm" .Values.migration.hook }}
+{{- $hasAnnotations := or (ne $hook "none") .Values.commonAnnotations .Values.migration.annotations }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -6,15 +8,22 @@ metadata:
   labels:
     {{- include "app.labels" . | nindent 4 }}
     app.kubernetes.io/component: migration
+  {{- if $hasAnnotations }}
   annotations:
+    {{- if eq $hook "helm" }}
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    {{- else if eq $hook "argocd" }}
     argocd.argoproj.io/hook: PreSync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    {{- end }}
     {{- with .Values.commonAnnotations }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
     {{- with .Values.migration.annotations }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+  {{- end }}
 spec:
   backoffLimit: {{ .Values.migration.backoffLimit }}
   activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}

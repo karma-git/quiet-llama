@@ -51,20 +51,22 @@ class AppChartTests(unittest.TestCase):
             )
             self.assertIn("must not share a Gateway", err)
 
-    def test_minimal_go_appkit_service(self):
+    def test_minimal_go_appkit_service_cluster_agnostic_defaults(self):
         docs = helm_template(
             "orders",
             {"image": {"repository": "ghcr.io/acme/orders", "tag": "v1.2.3"}},
         )
+        # Cluster-agnostic defaults: no ServiceMonitor (Prometheus CRD) by default.
         kinds = {d["kind"] for d in docs}
         self.assertEqual(
             kinds,
-            {"ServiceAccount", "Deployment", "Service", "ServiceMonitor", "NetworkPolicy"},
+            {"ServiceAccount", "Deployment", "Service", "NetworkPolicy"},
         )
 
         dep = by_kind(docs, "Deployment")[0]
         self.assertEqual(dep["metadata"]["name"], "orders")
-        self.assertEqual(dep["metadata"]["labels"]["backstage.io/kubernetes-id"], "orders")
+        # backstage.io/kubernetes-id is omitted unless explicitly configured.
+        self.assertNotIn("backstage.io/kubernetes-id", dep["metadata"]["labels"])
         pod = dep["spec"]["template"]["spec"]
         self.assertIs(pod["automountServiceAccountToken"], False)
         self.assertIs(pod["securityContext"]["runAsNonRoot"], True)
@@ -96,7 +98,7 @@ class AppChartTests(unittest.TestCase):
         self.assertNotIn("MCP_ENABLED", env)
         self.assertEqual(env["OTEL_SERVICE_NAME"], "orders")
 
-        # Probes target admin port
+        # Probes target admin port and startupProbe preserves initialDelaySeconds
         self.assertEqual(
             container["livenessProbe"]["httpGet"], {"path": "/healthz", "port": "admin"}
         )
@@ -106,6 +108,7 @@ class AppChartTests(unittest.TestCase):
         self.assertEqual(
             container["startupProbe"]["httpGet"], {"path": "/healthz", "port": "admin"}
         )
+        self.assertEqual(container["startupProbe"]["initialDelaySeconds"], 2)
 
         # Service exposes matching appProtocols and strictly ClusterIP
         svc = by_kind(docs, "Service")[0]
@@ -121,17 +124,12 @@ class AppChartTests(unittest.TestCase):
             },
         )
 
-        sm = by_kind(docs, "ServiceMonitor")[0]
-        self.assertEqual(sm["spec"]["endpoints"][0]["port"], "admin")
-        self.assertEqual(sm["spec"]["endpoints"][0]["path"], "/metrics")
-
-        # Default-deny NetworkPolicy baseline
+        # Default-deny NetworkPolicy baseline: only DNS egress by default (no Istio/Prometheus assumptions).
         np = by_kind(docs, "NetworkPolicy")[0]
         self.assertEqual(np["spec"]["policyTypes"], ["Ingress", "Egress"])
-        ingress_ports = {p["port"] for r in np["spec"]["ingress"] for p in r["ports"]}
+        self.assertNotIn("ingress", np["spec"])
         egress_ports = {p["port"] for r in np["spec"]["egress"] for p in r["ports"]}
-        self.assertEqual(ingress_ports, {15008, 9090})
-        self.assertEqual(egress_ports, {53, 15012, 15017, 15008})
+        self.assertEqual(egress_ports, {53})
 
     def test_full_go_service_with_rollout_routes_migration_and_sealed_secrets(self):
         private = {"name": "istio-gateway-private", "namespace": "istio-system"}
@@ -142,6 +140,7 @@ class AppChartTests(unittest.TestCase):
             "reloader": {"enabled": True},
             "backstage": {"kubernetesId": "orders-api", "system": "checkout"},
             "ports": {"mcp": {"enabled": True}},
+            "metrics": {"enabled": True},
             "routes": {
                 "public": {
                     "enabled": True,
@@ -165,7 +164,7 @@ class AppChartTests(unittest.TestCase):
                     "hostnames": ["orders-mcp.internal.example.com"],
                 },
             },
-            "migration": {"enabled": True},
+            "migration": {"enabled": True, "hook": "argocd"},
             "sealedSecrets": {
                 "orders-db": {
                     "scope": "strict",
@@ -185,6 +184,8 @@ class AppChartTests(unittest.TestCase):
             "pdb": {"enabled": True, "minAvailable": 1},
             "hpa": {"enabled": True, "minReplicas": 2, "maxReplicas": 8},
             "networkPolicy": {
+                "allowAmbientHbone": True,
+                "allowIstiod": True,
                 "egress": [
                     {
                         "to": [
@@ -196,7 +197,7 @@ class AppChartTests(unittest.TestCase):
                         ],
                         "ports": [{"protocol": "TCP", "port": 5432}],
                     }
-                ]
+                ],
             },
             "authorizationPolicy": {
                 "enabled": True,
@@ -230,9 +231,18 @@ class AppChartTests(unittest.TestCase):
         mounts = {m["mountPath"]: m["readOnly"] for m in container["volumeMounts"]}
         self.assertIs(mounts["/var/run/secrets/app/orders-db"], True)
 
+        # Opt-in ServiceMonitor
+        sm = by_kind(docs, "ServiceMonitor")[0]
+        self.assertEqual(sm["spec"]["endpoints"][0]["port"], "admin")
+        self.assertEqual(sm["spec"]["endpoints"][0]["path"], "/metrics")
+
         # PreSync Migration Job reusing app.podTemplate
         job = by_kind(docs, "Job")[0]
         self.assertEqual(job["metadata"]["annotations"]["argocd.argoproj.io/hook"], "PreSync")
+        self.assertEqual(
+            job["metadata"]["annotations"]["argocd.argoproj.io/hook-delete-policy"],
+            "BeforeHookCreation",
+        )
         job_pod = job["spec"]["template"]["spec"]
         self.assertEqual(job_pod["restartPolicy"], "Never")
         self.assertNotIn("topologySpreadConstraints", job_pod)
@@ -291,7 +301,7 @@ class AppChartTests(unittest.TestCase):
         self.assertEqual(grpc_route["spec"]["parentRefs"][0]["name"], "istio-gateway-private")
         self.assertEqual(grpc_route["spec"]["rules"][0]["backendRefs"][0]["port"], 8081)
 
-        # NetworkPolicy allows route ports, OTLP, and explicit Postgres egress
+        # NetworkPolicy allows opt-in Istio/metrics, route ports, OTLP, and explicit Postgres egress
         np = by_kind(docs, "NetworkPolicy")[0]
         ingress_ports = {p["port"] for r in np["spec"]["ingress"] for p in r["ports"]}
         egress_ports = {p["port"] for r in np["spec"]["egress"] for p in r["ports"]}
@@ -428,7 +438,41 @@ class AppChartTests(unittest.TestCase):
         self.assertEqual(cjpod["restartPolicy"], "Never")
         self.assertEqual(cjpod["containers"][0]["args"], ["cleanup"])
 
-    def test_non_go_workload_with_extradeploy_and_ingress(self):
+    def test_appkit_defaults_false_clean_slate_and_explicit_overrides(self):
+        # Minimal non-Go workload with appkitDefaults=false injects no args, ports, probes, env, or Service.
+        worker_docs = helm_template(
+            "queue-worker",
+            {
+                "appkitDefaults": False,
+                "image": {"repository": "ghcr.io/acme/worker", "tag": "v1.0.0"},
+            },
+        )
+        self.assertEqual(
+            {d["kind"] for d in worker_docs}, {"ServiceAccount", "Deployment", "NetworkPolicy"}
+        )
+        w_container = by_kind(worker_docs, "Deployment")[0]["spec"]["template"]["spec"]["containers"][0]
+        self.assertNotIn("args", w_container)
+        self.assertNotIn("ports", w_container)
+        self.assertNotIn("env", w_container)
+        self.assertNotIn("livenessProbe", w_container)
+        self.assertNotIn("readinessProbe", w_container)
+        self.assertNotIn("startupProbe", w_container)
+
+        # Explicit args: [] with appkitDefaults=true omits args cleanly while retaining appkit ports/probes.
+        no_args_docs = helm_template(
+            "custom-entry",
+            {
+                "appkitDefaults": True,
+                "image": {"repository": "ghcr.io/acme/api", "tag": "v1.0.0"},
+                "args": [],
+            },
+        )
+        na_container = by_kind(no_args_docs, "Deployment")[0]["spec"]["template"]["spec"]["containers"][0]
+        self.assertNotIn("args", na_container)
+        self.assertIn("ports", na_container)
+        self.assertIn("livenessProbe", na_container)
+
+    def test_non_go_workload_with_extradeploy_ingress_and_controller_netpol(self):
         values = {
             "appkitDefaults": False,
             "image": {"repository": "nginxinc/nginx-unprivileged", "tag": "1.27"},
@@ -436,24 +480,25 @@ class AppChartTests(unittest.TestCase):
             "args": ["-g", "daemon off;"],
             "ports": {
                 "http": {"enabled": True, "port": 8080},
-                "grpc": {"enabled": False},
-                "httpInternal": {"enabled": False},
-                "admin": {"enabled": False},
                 "extra": [{"name": "metrics", "port": 9113}],
             },
             "probes": {
-                "liveness": {"path": "/", "port": "http"},
-                "readiness": {"path": "/", "port": "http"},
-                "startup": {"enabled": False},
+                "liveness": {"enabled": True, "path": "/", "port": "http"},
+                "readiness": {"enabled": True, "path": "/", "port": "http"},
             },
             "routes": {
                 "ingress": {
                     "enabled": True,
-                    "className": "traefik",
+                    "className": "nginx",
                     "hosts": [{"host": "web.example.com", "paths": [{"path": "/"}]}],
                 }
             },
-            "networkPolicy": {"enabled": False},
+            "networkPolicy": {
+                "ingressController": {
+                    "namespace": "ingress-nginx",
+                    "podLabels": {"app.kubernetes.io/name": "ingress-nginx"},
+                }
+            },
             "extraDeploy": [
                 {
                     "apiVersion": "v1",
@@ -480,14 +525,39 @@ class AppChartTests(unittest.TestCase):
         container = dep["spec"]["template"]["spec"]["containers"][0]
         self.assertNotIn("env", container)
         self.assertEqual(container["command"], ["nginx"])
+        self.assertEqual(container["args"], ["-g", "daemon off;"])
+        self.assertEqual({p["name"] for p in container["ports"]}, {"http", "metrics"})
+        self.assertIn("livenessProbe", container)
+        self.assertIn("readinessProbe", container)
+        self.assertNotIn("startupProbe", container)
         self.assertEqual(len(by_kind(docs, "ServiceMonitor")), 0)
-        self.assertEqual(len(by_kind(docs, "NetworkPolicy")), 0)
 
         ing = by_kind(docs, "Ingress")[0]
-        self.assertEqual(ing["spec"]["ingressClassName"], "traefik")
+        self.assertEqual(ing["spec"]["ingressClassName"], "nginx")
         self.assertEqual(
             ing["spec"]["rules"][0]["http"]["paths"][0]["backend"]["service"]["port"]["number"],
             8080,
+        )
+
+        # NetworkPolicy allows configured ingressController selector on http port
+        np = by_kind(docs, "NetworkPolicy")[0]
+        self.assertEqual(
+            np["spec"]["ingress"],
+            [
+                {
+                    "from": [
+                        {
+                            "namespaceSelector": {
+                                "matchLabels": {"kubernetes.io/metadata.name": "ingress-nginx"}
+                            },
+                            "podSelector": {
+                                "matchLabels": {"app.kubernetes.io/name": "ingress-nginx"}
+                            },
+                        }
+                    ],
+                    "ports": [{"protocol": "TCP", "port": 8080}],
+                }
+            ],
         )
 
         cm = by_kind(docs, "ConfigMap")[0]
@@ -502,109 +572,195 @@ class AppChartTests(unittest.TestCase):
             ["cache-warm"],
         )
 
-    def test_traefik_routes_and_validation(self):
+    def test_env_var_deduplication_and_precedence(self):
+        docs = helm_template(
+            "orders",
+            {
+                "appkitDefaults": True,
+                "image": {"repository": "ghcr.io/acme/orders", "tag": "v1.0.0"},
+                "secretFiles": [
+                    {"env": "SERVICE_NAME", "secretName": "svc-sec", "key": "name"},
+                    {"env": "OTEL_SERVICE_NAME", "secretName": "otel-sec", "key": "name"},
+                    {"env": "POSTGRES_DSN_FILE", "secretName": "db-sec", "key": "dsn"},
+                ],
+                "env": {
+                    "OTEL_SERVICE_NAME": "custom-otel-name",
+                    "HTTP_PORT": "9999",
+                    "EXTRA_FLAG": "enabled",
+                },
+            },
+        )
+        container = by_kind(docs, "Deployment")[0]["spec"]["template"]["spec"]["containers"][0]
+        names = [e["name"] for e in container["env"]]
+        # Strictly deduplicated
+        self.assertEqual(len(names), len(set(names)), f"Duplicate env vars found: {names}")
+        env = {e["name"]: e["value"] for e in container["env"]}
+        # Precedence: values.env > secretFiles > appkitDefaults
+        self.assertEqual(env["OTEL_SERVICE_NAME"], "custom-otel-name")
+        self.assertEqual(env["HTTP_PORT"], "9999")
+        self.assertEqual(env["SERVICE_NAME"], "/var/run/secrets/app/svc-sec/name")
+        self.assertEqual(env["POSTGRES_DSN_FILE"], "/var/run/secrets/app/db-sec/dsn")
+        self.assertEqual(env["EXTRA_FLAG"], "enabled")
+        self.assertEqual(env["GRPC_PORT"], "8081")
+
+    def test_traefik_routes_tls_entrypoints_middlewares_and_networkpolicy(self):
         docs = helm_template(
             "orders",
             {
                 "image": {"repository": "ghcr.io/example-org/orders", "tag": "v0.1.0"},
-                "migration": {"enabled": True},
+                "ports": {"mcp": {"enabled": True}},
                 "routes": {
                     "tlsSecretName": "orders-tls",
                     "public": {
                         "enabled": True,
                         "hostnames": ["api.example.com"],
                         "pathPrefix": "/v1/orders",
+                        "entryPoints": ["web"],
+                        "tls": False,
+                        "middlewares": [
+                            {"name": "rate-limit"},
+                            {"name": "cors", "namespace": "traefik"},
+                        ],
                     },
                     "grpc": {
                         "enabled": True,
                         "hostnames": ["orders-grpc.internal.example.com"],
+                        "tlsSecretName": "grpc-custom-tls",
                     },
                     "internal": {
                         "enabled": True,
                         "hostnames": ["orders.internal.example.com"],
                     },
-                },
-                "secretFiles": [
-                    {"env": "POSTGRES_DSN_FILE", "secretName": "orders-db", "key": "dsn"},
-                ],
-                "env": {"LOG_LEVEL": "info"},
-            },
-        )
-        kinds = {d["kind"] for d in docs}
-        self.assertTrue(
-            {
-                "Deployment",
-                "Service",
-                "ServiceAccount",
-                "ServiceMonitor",
-                "NetworkPolicy",
-                "Job",
-                "IngressRoute",
-            }
-            <= kinds
-        )
-        self.assertFalse(kinds & {"HTTPRoute", "GRPCRoute", "Ingress"})
-        routes = {r["metadata"]["name"]: r["spec"] for r in by_kind(docs, "IngressRoute")}
-        for name, port in (("public", 8080), ("internal", 8082), ("grpc", 8081)):
-            route = routes["orders-" + name]
-            self.assertEqual(
-                route["entryPoints"], ["web"] if name == "public" else ["websecure"]
-            )
-            self.assertEqual(
-                route.get("tls"), None if name == "public" else {"secretName": "orders-tls"}
-            )
-            (service,) = route["routes"][0]["services"]
-            self.assertEqual(service["port"], port)
-            self.assertEqual(service["name"], "orders")
-            self.assertEqual(service.get("scheme") == "h2c", name == "grpc")
-        self.assertIn('PathPrefix("/v1/orders")', routes["orders-public"]["routes"][0]["match"])
-
-        rules = by_kind(docs, "NetworkPolicy")[0]["spec"]["ingress"]
-        traefik_ports = {
-            rule["ports"][0]["port"]
-            for rule in rules
-            if rule["from"][0]["namespaceSelector"]["matchLabels"].get(
-                "kubernetes.io/metadata.name"
-            )
-            == "traefik"
-        }
-        self.assertEqual(traefik_ports, {8080, 8081, 8082})
-
-        mcp = helm_template(
-            "agent",
-            {
-                "image": {"repository": "example/agent"},
-                "ports": {"mcp": {"enabled": True}},
-                "routes": {
                     "mcp": {
                         "enabled": True,
                         "hostnames": ["agent.example.org", "tools.example.org"],
+                        "tls": {"certResolver": "letsencrypt"},
+                    },
+                },
+                "networkPolicy": {
+                    "traefik": {
+                        "namespace": "edge-traefik",
+                        "podLabels": {"app": "traefik-edge"},
                     }
                 },
             },
         )
-        (mcp_route,) = by_kind(mcp, "IngressRoute")
-        self.assertEqual(mcp_route["spec"]["entryPoints"], ["websecure"])
-        self.assertEqual(len(mcp_route["spec"]["routes"]), 2)
-        for rule in mcp_route["spec"]["routes"]:
+        kinds = {d["kind"] for d in docs}
+        self.assertTrue(
+            {"Deployment", "Service", "ServiceAccount", "NetworkPolicy", "IngressRoute"} <= kinds
+        )
+        self.assertFalse(kinds & {"HTTPRoute", "GRPCRoute", "Ingress"})
+
+        routes = {r["metadata"]["name"]: r["spec"] for r in by_kind(docs, "IngressRoute")}
+        # public: explicit web entrypoint, tls disabled, middlewares attached
+        pub = routes["orders-public"]
+        self.assertEqual(pub["entryPoints"], ["web"])
+        self.assertNotIn("tls", pub)
+        self.assertEqual(
+            pub["routes"][0]["middlewares"],
+            [{"name": "rate-limit"}, {"name": "cors", "namespace": "traefik"}],
+        )
+        self.assertIn('PathPrefix("/v1/orders")', pub["routes"][0]["match"])
+        self.assertEqual(pub["routes"][0]["services"][0]["port"], 8080)
+
+        # internal: default websecure entrypoint, fallback to routes.tlsSecretName
+        internal = routes["orders-internal"]
+        self.assertEqual(internal["entryPoints"], ["websecure"])
+        self.assertEqual(internal["tls"], {"secretName": "orders-tls"})
+        self.assertNotIn("middlewares", internal["routes"][0])
+        self.assertEqual(internal["routes"][0]["services"][0]["port"], 8082)
+
+        # grpc: default websecure entrypoint, per-route tlsSecretName overrides fallback, h2c
+        grpc = routes["orders-grpc"]
+        self.assertEqual(grpc["entryPoints"], ["websecure"])
+        self.assertEqual(grpc["tls"], {"secretName": "grpc-custom-tls"})
+        self.assertEqual(grpc["routes"][0]["services"][0]["port"], 8081)
+        self.assertEqual(grpc["routes"][0]["services"][0]["scheme"], "h2c")
+
+        # mcp: map-style tls inherits fallback secretName alongside certResolver
+        mcp = routes["orders-mcp"]
+        self.assertEqual(mcp["entryPoints"], ["websecure"])
+        self.assertEqual(
+            mcp["tls"], {"certResolver": "letsencrypt", "secretName": "orders-tls"}
+        )
+        self.assertEqual(len(mcp["routes"]), 2)
+        for rule in mcp["routes"]:
             self.assertIn('PathPrefix("/mcp")', rule["match"])
             self.assertEqual(rule["services"][0]["port"], 8083)
+
+        # Custom networkPolicy.traefik selector applied to all 4 route ports
+        np_rules = by_kind(docs, "NetworkPolicy")[0]["spec"]["ingress"]
+        traefik_ports = {
+            rule["ports"][0]["port"]
+            for rule in np_rules
+            if rule["from"][0]["namespaceSelector"]["matchLabels"].get(
+                "kubernetes.io/metadata.name"
+            )
+            == "edge-traefik"
+            and rule["from"][0]["podSelector"]["matchLabels"] == {"app": "traefik-edge"}
+        }
+        self.assertEqual(traefik_ports, {8080, 8081, 8082, 8083})
+
+        # Default Traefik route with empty tlsSecretName emits tls: {} and default entryPoints: ["websecure"]
+        default_tls = helm_template(
+            "simple",
+            {
+                "image": {"repository": "example/simple", "tag": "v1"},
+                "routes": {"public": {"enabled": True, "hostnames": ["simple.example.org"]}},
+            },
+        )
+        (simple_ir,) = by_kind(default_tls, "IngressRoute")
+        self.assertEqual(simple_ir["spec"]["entryPoints"], ["websecure"])
+        self.assertEqual(simple_ir["spec"]["tls"], {})
+        simple_np = by_kind(default_tls, "NetworkPolicy")[0]
+        self.assertEqual(
+            simple_np["spec"]["ingress"],
+            [
+                {
+                    "from": [
+                        {
+                            "namespaceSelector": {
+                                "matchLabels": {"kubernetes.io/metadata.name": "traefik"}
+                            },
+                            "podSelector": {
+                                "matchLabels": {"app.kubernetes.io/name": "traefik"}
+                            },
+                        }
+                    ],
+                    "ports": [{"protocol": "TCP", "port": 8080}],
+                }
+            ],
+        )
 
         for invalid, field in [
             ({"tlsSecretName": 42}, "tlsSecretName"),
             ({"tlsSecretNam": "x"}, "tlsSecretNam"),
             ({"internal": {"enabled": True}}, "hostnames"),
             ({"internal": {"enabled": True, "hostnames": ["x`) || Path(`/"]}}, "hostnames"),
+            (
+                {"public": {"enabled": True, "hostnames": ["a.example.org"], "entryPoints": []}},
+                "entryPoints",
+            ),
+            (
+                {
+                    "public": {
+                        "enabled": True,
+                        "hostnames": ["a.example.org"],
+                        "middlewares": [{}],
+                    }
+                },
+                "middlewares",
+            ),
         ]:
             err = helm_template(
                 "orders",
-                {"image": {"repository": "example/orders"}, "routes": invalid},
+                {"image": {"repository": "example/orders", "tag": "v1"}, "routes": invalid},
                 expect_error=True,
             )
             self.assertIn(field, err)
 
-    def test_migration_command_override(self):
-        # Default migration.command ([]) omits `command` even when the main workload overrides `command`.
+    def test_migration_hooks_command_override_and_netpol_labels(self):
+        # Default hook is "helm" and pod preserves selector labels matching NetworkPolicy.
         docs_default = helm_template(
             "billing-api",
             {
@@ -617,12 +773,28 @@ class AppChartTests(unittest.TestCase):
         )
         dep_c = by_kind(docs_default, "Deployment")[0]["spec"]["template"]["spec"]["containers"][0]
         self.assertEqual(dep_c["command"], ["uvicorn"])
-        job_c = by_kind(docs_default, "Job")[0]["spec"]["template"]["spec"]["containers"][0]
+        job = by_kind(docs_default, "Job")[0]
+        self.assertEqual(
+            job["metadata"]["annotations"],
+            {
+                "helm.sh/hook": "pre-install,pre-upgrade",
+                "helm.sh/hook-delete-policy": "before-hook-creation",
+            },
+        )
+        np = by_kind(docs_default, "NetworkPolicy")[0]
+        pod_labels = job["spec"]["template"]["metadata"]["labels"]
+        self.assertTrue(
+            np["spec"]["podSelector"]["matchLabels"].items() <= pod_labels.items(),
+            f"Migration pod labels {pod_labels} do not match NetworkPolicy selector {np['spec']['podSelector']}",
+        )
+        self.assertEqual(pod_labels["app.kubernetes.io/component"], "migration")
+
+        job_c = job["spec"]["template"]["spec"]["containers"][0]
         self.assertNotIn("command", job_c)
         self.assertEqual(job_c["args"], ["migrate", "up"])
 
-        # Custom migration.command + migration.args renders both on the PreSync migration Job.
-        docs_custom = helm_template(
+        # hook: argocd + custom migration.command + migration.args
+        docs_argocd = helm_template(
             "billing-api",
             {
                 "image": {"repository": "ghcr.io/acme/billing-api", "tag": "v1.0.0"},
@@ -630,6 +802,7 @@ class AppChartTests(unittest.TestCase):
                 "args": ["app.main:app"],
                 "migration": {
                     "enabled": True,
+                    "hook": "argocd",
                     "command": ["alembic"],
                     "args": ["upgrade", "head"],
                 },
@@ -638,38 +811,43 @@ class AppChartTests(unittest.TestCase):
                 ],
             },
         )
-        job = by_kind(docs_custom, "Job")[0]
-        self.assertEqual(job["metadata"]["annotations"]["argocd.argoproj.io/hook"], "PreSync")
+        argocd_job = by_kind(docs_argocd, "Job")[0]
         self.assertEqual(
-            job["metadata"]["annotations"]["argocd.argoproj.io/hook-delete-policy"],
-            "BeforeHookCreation",
+            argocd_job["metadata"]["annotations"],
+            {
+                "argocd.argoproj.io/hook": "PreSync",
+                "argocd.argoproj.io/hook-delete-policy": "BeforeHookCreation",
+            },
         )
-        custom_c = job["spec"]["template"]["spec"]["containers"][0]
+        custom_c = argocd_job["spec"]["template"]["spec"]["containers"][0]
         self.assertEqual(custom_c["command"], ["alembic"])
         self.assertEqual(custom_c["args"], ["upgrade", "head"])
         self.assertIs(custom_c["securityContext"]["readOnlyRootFilesystem"], True)
         self.assertTrue(any(e["name"] == "DATABASE_URL_FILE" for e in custom_c["env"]))
 
-        # Custom migration.command with empty args omits `args` while keeping `command`.
-        docs_cmd_only = helm_template(
+        # hook: none omits annotations cleanly and empty args omits args while keeping command.
+        docs_none = helm_template(
             "billing-api",
             {
                 "image": {"repository": "ghcr.io/acme/billing-api", "tag": "v1.0.0"},
                 "migration": {
                     "enabled": True,
+                    "hook": "none",
                     "command": ["/app/scripts/run-migrations.sh"],
                     "args": [],
                 },
             },
         )
-        cmd_only_c = by_kind(docs_cmd_only, "Job")[0]["spec"]["template"]["spec"]["containers"][0]
+        none_job = by_kind(docs_none, "Job")[0]
+        self.assertNotIn("annotations", none_job["metadata"])
+        cmd_only_c = none_job["spec"]["template"]["spec"]["containers"][0]
         self.assertEqual(cmd_only_c["command"], ["/app/scripts/run-migrations.sh"])
         self.assertNotIn("args", cmd_only_c)
 
         docs_disabled = helm_template(
             "billing-api",
             {
-                "image": {"repository": "ghcr.io/acme/billing-api"},
+                "image": {"repository": "ghcr.io/acme/billing-api", "tag": "v1.0.0"},
                 "migration": {"enabled": False, "command": ["alembic"]},
             },
         )
@@ -706,6 +884,16 @@ class AppChartTests(unittest.TestCase):
         # Digest takes precedence over tag for deterministic immutable deployments.
         self.assertEqual(dep_pod["containers"][0]["image"], f"ghcr.io/example-org/orders@{digest}")
         self.assertEqual(job_pod["containers"][0]["image"], f"ghcr.io/example-org/orders@{digest}")
+
+        # Digest-only (without tag) is also valid.
+        digest_only = helm_template(
+            "orders",
+            {"image": {"repository": "ghcr.io/example-org/orders", "digest": digest}},
+        )
+        self.assertEqual(
+            by_kind(digest_only, "Deployment")[0]["spec"]["template"]["spec"]["containers"][0]["image"],
+            f"ghcr.io/example-org/orders@{digest}",
+        )
 
         # Migration Job uses its dedicated ServiceAccount and migrator Secret; runtime pod never sees migrator credentials.
         self.assertEqual(dep_pod["serviceAccountName"], "orders")
@@ -794,21 +982,25 @@ class AppChartTests(unittest.TestCase):
         self.assertNotEqual(rds_docs["NetworkPolicy"], cnpg_docs["NetworkPolicy"])
 
     def test_negative_schema_and_guardrail_rejections(self):
+        img = {"repository": "ghcr.io/a/b", "tag": "v1.0.0"}
+
         # 1. Missing required image.repository
-        err = helm_template("bad1", {"image": {}}, expect_error=True)
+        err = helm_template("bad1", {"image": {"tag": "v1.0.0"}}, expect_error=True)
         self.assertIn("repository", err)
 
+        # 1b. Missing both image.tag and image.digest (disallow implicit :latest)
+        err = helm_template("bad-latest", {"image": {"repository": "ghcr.io/a/b"}}, expect_error=True)
+        self.assertTrue("image" in err and ("tag" in err or "digest" in err or "anyOf" in err), err)
+
         # 2. Unknown root property (additionalProperties: false)
-        err = helm_template(
-            "bad2", {"image": {"repository": "ghcr.io/a/b"}, "unknownKey": 123}, expect_error=True
-        )
+        err = helm_template("bad2", {"image": img, "unknownKey": 123}, expect_error=True)
         self.assertTrue("unknownKey" in err or "additional" in err.lower(), err)
 
         # 3. Plaintext stringData inside sealedSecrets MUST be rejected by schema
         err = helm_template(
             "bad3",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "sealedSecrets": {
                     "leak": {
                         "encryptedData": {"k": "enc"},
@@ -824,7 +1016,7 @@ class AppChartTests(unittest.TestCase):
         err = helm_template(
             "bad4",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "sealedSecrets": {"leak": {"data": {"sample_field": "ZHVtbXk="}}},
             },
             expect_error=True,
@@ -835,7 +1027,7 @@ class AppChartTests(unittest.TestCase):
         err = helm_template(
             "bad5",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "routes": {"mcp": {"enabled": True, "hostnames": ["mcp.internal"]}},
             },
             expect_error=True,
@@ -846,8 +1038,20 @@ class AppChartTests(unittest.TestCase):
         err = helm_template(
             "bad6",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "ports": {"http": {"enabled": False}},
+                "routes": {"public": {"enabled": True, "hostnames": ["api.example.com"]}},
+            },
+            expect_error=True,
+        )
+        self.assertIn("ports.http.enabled", err)
+
+        # 6b. Enabling routes.public when appkitDefaults=false without enabling ports.http MUST fail
+        err = helm_template(
+            "bad6b",
+            {
+                "appkitDefaults": False,
+                "image": img,
                 "routes": {"public": {"enabled": True, "hostnames": ["api.example.com"]}},
             },
             expect_error=True,
@@ -858,7 +1062,7 @@ class AppChartTests(unittest.TestCase):
         err = helm_template(
             "bad7",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "workload": {"kind": "Pod"},
             },
             expect_error=True,
@@ -869,7 +1073,7 @@ class AppChartTests(unittest.TestCase):
         err = helm_template(
             "bad8",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "workload": {"kind": "DaemonSet"},
                 "hpa": {"enabled": True},
             },
@@ -881,7 +1085,7 @@ class AppChartTests(unittest.TestCase):
         err = helm_template(
             "bad9",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "workload": {"kind": "CronJob"},
                 "pdb": {"enabled": True},
             },
@@ -894,18 +1098,30 @@ class AppChartTests(unittest.TestCase):
             err = helm_template(
                 f"bad-svc-{bad_svc_type.lower()}",
                 {
-                    "image": {"repository": "ghcr.io/a/b"},
+                    "image": img,
                     "service": {"type": bad_svc_type},
                 },
                 expect_error=True,
             )
             self.assertTrue("ClusterIP" in err or "type" in err, err)
 
+        # 10b. Explicitly enabling Service with no enabled ports MUST fail cleanly
+        err = helm_template(
+            "bad-empty-svc",
+            {
+                "appkitDefaults": False,
+                "image": img,
+                "service": {"enabled": True},
+            },
+            expect_error=True,
+        )
+        self.assertIn("at least one enabled port", err)
+
         # 11. authorizationPolicy.enabled=true without rules MUST be rejected by schema
         err = helm_template(
             "bad-authz-empty",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "authorizationPolicy": {"enabled": True, "rules": []},
             },
             expect_error=True,
@@ -916,7 +1132,7 @@ class AppChartTests(unittest.TestCase):
         err = helm_template(
             "bad-authz-spiffe",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "authorizationPolicy": {
                     "enabled": True,
                     "rules": [{"principals": ["invalid-principal"], "ports": [8081]}],
@@ -930,7 +1146,7 @@ class AppChartTests(unittest.TestCase):
         err = helm_template(
             "bad-migration-cmd-str",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "migration": {"enabled": True, "command": "/usr/local/bin/migrate"},
             },
             expect_error=True,
@@ -944,7 +1160,7 @@ class AppChartTests(unittest.TestCase):
         err = helm_template(
             "bad-migration-cmd-item",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "migration": {"enabled": True, "command": ["/usr/local/bin/migrate", 42]},
             },
             expect_error=True,
@@ -959,13 +1175,24 @@ class AppChartTests(unittest.TestCase):
         err = helm_template(
             "bad-migration-field",
             {
-                "image": {"repository": "ghcr.io/a/b"},
+                "image": img,
                 "migration": {"enabled": True, "commmand": ["alembic"]},
             },
             expect_error=True,
         )
         self.assertIn("migration", err)
         self.assertIn("commmand", err)
+
+        # 16. Invalid migration.hook MUST be rejected
+        err = helm_template(
+            "bad-migration-hook",
+            {
+                "image": img,
+                "migration": {"enabled": True, "hook": "flux"},
+            },
+            expect_error=True,
+        )
+        self.assertIn("hook", err)
 
 
 if __name__ == "__main__":

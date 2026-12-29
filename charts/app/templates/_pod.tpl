@@ -20,7 +20,7 @@ Auto-enabled for Deployment/Rollout/StatefulSet/DaemonSet, auto-disabled for Job
 {{- define "app.serviceEnabled" -}}
 {{- if kindIs "bool" .Values.service.enabled -}}
   {{- if .Values.service.enabled -}}true{{- end -}}
-{{- else if not (include "app.isJobWorkload" .) -}}
+{{- else if and (not (include "app.isJobWorkload" .)) (include "app.hasAnyPort" .) -}}
 true
 {{- end -}}
 {{- end -}}
@@ -57,8 +57,14 @@ Accepts a dict:
 {{- $name := default "app" .name -}}
 {{- $command := $root.Values.command -}}
 {{- if hasKey . "command" }}{{- $command = .command -}}{{- end -}}
-{{- $args := $root.Values.args -}}
-{{- if hasKey . "args" }}{{- $args = .args -}}{{- end -}}
+{{- $args := list -}}
+{{- if hasKey . "args" -}}
+  {{- $args = .args -}}
+{{- else if kindIs "slice" $root.Values.args -}}
+  {{- $args = $root.Values.args -}}
+{{- else if $root.Values.appkitDefaults -}}
+  {{- $args = list "serve" -}}
+{{- end -}}
 {{- $includePorts := true -}}
 {{- if hasKey . "includePorts" }}{{- $includePorts = .includePorts -}}{{- end -}}
 {{- $includeProbes := true -}}
@@ -80,29 +86,29 @@ args:
 securityContext:
   {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- if $includePorts }}
+{{- if and $includePorts (include "app.hasAnyPort" $root) }}
 ports:
-  {{- if $root.Values.ports.http.enabled }}
+  {{- if include "app.portEnabled" (dict "root" $root "name" "http") }}
   - name: http
     containerPort: {{ $root.Values.ports.http.port }}
     protocol: TCP
   {{- end }}
-  {{- if $root.Values.ports.grpc.enabled }}
+  {{- if include "app.portEnabled" (dict "root" $root "name" "grpc") }}
   - name: grpc
     containerPort: {{ $root.Values.ports.grpc.port }}
     protocol: TCP
   {{- end }}
-  {{- if $root.Values.ports.httpInternal.enabled }}
+  {{- if include "app.portEnabled" (dict "root" $root "name" "httpInternal") }}
   - name: http-internal
     containerPort: {{ $root.Values.ports.httpInternal.port }}
     protocol: TCP
   {{- end }}
-  {{- if $root.Values.ports.mcp.enabled }}
+  {{- if include "app.portEnabled" (dict "root" $root "name" "mcp") }}
   - name: mcp
     containerPort: {{ $root.Values.ports.mcp.port }}
     protocol: TCP
   {{- end }}
-  {{- if $root.Values.ports.admin.enabled }}
+  {{- if include "app.portEnabled" (dict "root" $root "name" "admin") }}
   - name: admin
     containerPort: {{ $root.Values.ports.admin.port }}
     protocol: TCP
@@ -126,7 +132,7 @@ envFrom:
   {{- $envFrom | nindent 2 }}
 {{- end }}
 {{- if $includeProbes }}
-{{- if $root.Values.probes.liveness.enabled }}
+{{- if include "app.probeEnabled" (dict "root" $root "name" "liveness") }}
 livenessProbe:
   httpGet:
     path: {{ $root.Values.probes.liveness.path }}
@@ -136,7 +142,7 @@ livenessProbe:
   timeoutSeconds: {{ $root.Values.probes.liveness.timeoutSeconds }}
   failureThreshold: {{ $root.Values.probes.liveness.failureThreshold }}
 {{- end }}
-{{- if $root.Values.probes.readiness.enabled }}
+{{- if include "app.probeEnabled" (dict "root" $root "name" "readiness") }}
 readinessProbe:
   httpGet:
     path: {{ $root.Values.probes.readiness.path }}
@@ -146,11 +152,12 @@ readinessProbe:
   timeoutSeconds: {{ $root.Values.probes.readiness.timeoutSeconds }}
   failureThreshold: {{ $root.Values.probes.readiness.failureThreshold }}
 {{- end }}
-{{- if $root.Values.probes.startup.enabled }}
+{{- if include "app.probeEnabled" (dict "root" $root "name" "startup") }}
 startupProbe:
   httpGet:
     path: {{ $root.Values.probes.startup.path }}
     port: {{ $root.Values.probes.startup.port }}
+  initialDelaySeconds: {{ $root.Values.probes.startup.initialDelaySeconds }}
   periodSeconds: {{ $root.Values.probes.startup.periodSeconds }}
   timeoutSeconds: {{ $root.Values.probes.startup.timeoutSeconds }}
   failureThreshold: {{ $root.Values.probes.startup.failureThreshold }}

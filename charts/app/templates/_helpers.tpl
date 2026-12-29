@@ -49,7 +49,9 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if .Values.backstage.system }}
 app.kubernetes.io/part-of: {{ .Values.backstage.system | quote }}
 {{- end }}
-backstage.io/kubernetes-id: {{ default (include "app.fullname" .) .Values.backstage.kubernetesId | quote }}
+{{- if .Values.backstage.kubernetesId }}
+backstage.io/kubernetes-id: {{ .Values.backstage.kubernetesId | quote }}
+{{- end }}
 {{- with .Values.commonLabels }}
 {{ toYaml . }}
 {{- end }}
@@ -76,7 +78,42 @@ Full container image reference.
 {{- else if .Values.image.tag -}}
 {{- printf "%s:%s" $repo .Values.image.tag -}}
 {{- else -}}
-{{- $repo -}}
+{{- fail "at least one of image.tag or image.digest is required" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Resolve whether a named standard port (http, grpc, httpInternal, mcp, admin) is enabled.
+Accepts a dict with {root, name}.
+*/}}
+{{- define "app.portEnabled" -}}
+{{- $spec := index .root.Values.ports .name -}}
+{{- if kindIs "bool" $spec.enabled -}}
+  {{- if $spec.enabled -}}true{{- end -}}
+{{- else if and .root.Values.appkitDefaults (ne .name "mcp") -}}
+  true
+{{- end -}}
+{{- end -}}
+
+{{/*
+Whether at least one container/service port is enabled (standard or extra).
+*/}}
+{{- define "app.hasAnyPort" -}}
+{{- if or (include "app.portEnabled" (dict "root" . "name" "http")) (include "app.portEnabled" (dict "root" . "name" "grpc")) (include "app.portEnabled" (dict "root" . "name" "httpInternal")) (include "app.portEnabled" (dict "root" . "name" "mcp")) (include "app.portEnabled" (dict "root" . "name" "admin")) (gt (len .Values.ports.extra) 0) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+Resolve whether a named probe (liveness, readiness, startup) is enabled.
+Accepts a dict with {root, name}.
+*/}}
+{{- define "app.probeEnabled" -}}
+{{- $spec := index .root.Values.probes .name -}}
+{{- if kindIs "bool" $spec.enabled -}}
+  {{- if $spec.enabled -}}true{{- end -}}
+{{- else if .root.Values.appkitDefaults -}}
+  true
 {{- end -}}
 {{- end -}}
 
@@ -111,7 +148,8 @@ Accepts either the chart root or a dict with {root, secretFiles}.
 {{- end -}}
 
 {{/*
-Shared container env block (used by both Deployment/Rollout and PreSync Migration Job).
+Shared container env block (used by both primary workload and migration Job).
+Deduplicates keys with precedence: values.env > secretFiles > appkitDefaults.
 Accepts either the chart root or a dict with {root, secretFiles}.
 */}}
 {{- define "app.containerEnv" -}}
@@ -123,64 +161,53 @@ Accepts either the chart root or a dict with {root, secretFiles}.
 {{- else -}}
   {{- $secretFiles = .Values.secretFiles -}}
 {{- end -}}
+{{- $envMap := dict -}}
 {{- if $root.Values.appkitDefaults }}
-- name: SERVICE_NAME
-  value: {{ include "app.fullname" $root | quote }}
-{{- if $root.Values.image.tag }}
-- name: SERVICE_VERSION
-  value: {{ $root.Values.image.tag | quote }}
-{{- else if $root.Values.image.digest }}
-- name: SERVICE_VERSION
-  value: {{ $root.Values.image.digest | quote }}
-{{- end }}
-{{- if $root.Values.ports.http.enabled }}
-- name: HTTP_PORT
-  value: {{ $root.Values.ports.http.port | quote }}
-{{- end }}
-{{- if $root.Values.ports.grpc.enabled }}
-- name: GRPC_PORT
-  value: {{ $root.Values.ports.grpc.port | quote }}
-{{- end }}
-{{- if $root.Values.ports.httpInternal.enabled }}
-- name: HTTP_INTERNAL_PORT
-  value: {{ $root.Values.ports.httpInternal.port | quote }}
-{{- end }}
-{{- if $root.Values.ports.mcp.enabled }}
-- name: MCP_ENABLED
-  value: "true"
-- name: MCP_PORT
-  value: {{ $root.Values.ports.mcp.port | quote }}
-{{- end }}
-{{- if $root.Values.ports.admin.enabled }}
-- name: ADMIN_PORT
-  value: {{ $root.Values.ports.admin.port | quote }}
-{{- end }}
-{{- if $root.Values.lifecycle.shutdownTimeout }}
-- name: SHUTDOWN_TIMEOUT
-  value: {{ $root.Values.lifecycle.shutdownTimeout | quote }}
-{{- end }}
-{{- if $root.Values.lifecycle.shutdownDelay }}
-- name: SHUTDOWN_DELAY
-  value: {{ $root.Values.lifecycle.shutdownDelay | quote }}
-{{- end }}
-- name: OTEL_SERVICE_NAME
-  value: {{ include "app.fullname" $root | quote }}
-{{- if $root.Values.otel.endpoint }}
-- name: OTEL_EXPORTER_OTLP_ENDPOINT
-  value: {{ $root.Values.otel.endpoint | quote }}
-{{- end }}
-{{- if $root.Values.otel.resourceAttributes }}
-- name: OTEL_RESOURCE_ATTRIBUTES
-  value: {{ $root.Values.otel.resourceAttributes | quote }}
-{{- end }}
+  {{- $_ := set $envMap "SERVICE_NAME" (include "app.fullname" $root) -}}
+  {{- if $root.Values.image.tag }}
+    {{- $_ := set $envMap "SERVICE_VERSION" ($root.Values.image.tag | toString) -}}
+  {{- else if $root.Values.image.digest }}
+    {{- $_ := set $envMap "SERVICE_VERSION" ($root.Values.image.digest | toString) -}}
+  {{- end }}
+  {{- if include "app.portEnabled" (dict "root" $root "name" "http") }}
+    {{- $_ := set $envMap "HTTP_PORT" ($root.Values.ports.http.port | toString) -}}
+  {{- end }}
+  {{- if include "app.portEnabled" (dict "root" $root "name" "grpc") }}
+    {{- $_ := set $envMap "GRPC_PORT" ($root.Values.ports.grpc.port | toString) -}}
+  {{- end }}
+  {{- if include "app.portEnabled" (dict "root" $root "name" "httpInternal") }}
+    {{- $_ := set $envMap "HTTP_INTERNAL_PORT" ($root.Values.ports.httpInternal.port | toString) -}}
+  {{- end }}
+  {{- if include "app.portEnabled" (dict "root" $root "name" "mcp") }}
+    {{- $_ := set $envMap "MCP_ENABLED" "true" -}}
+    {{- $_ := set $envMap "MCP_PORT" ($root.Values.ports.mcp.port | toString) -}}
+  {{- end }}
+  {{- if include "app.portEnabled" (dict "root" $root "name" "admin") }}
+    {{- $_ := set $envMap "ADMIN_PORT" ($root.Values.ports.admin.port | toString) -}}
+  {{- end }}
+  {{- if $root.Values.lifecycle.shutdownTimeout }}
+    {{- $_ := set $envMap "SHUTDOWN_TIMEOUT" ($root.Values.lifecycle.shutdownTimeout | toString) -}}
+  {{- end }}
+  {{- if $root.Values.lifecycle.shutdownDelay }}
+    {{- $_ := set $envMap "SHUTDOWN_DELAY" ($root.Values.lifecycle.shutdownDelay | toString) -}}
+  {{- end }}
+  {{- $_ := set $envMap "OTEL_SERVICE_NAME" (include "app.fullname" $root) -}}
+  {{- if $root.Values.otel.endpoint }}
+    {{- $_ := set $envMap "OTEL_EXPORTER_OTLP_ENDPOINT" ($root.Values.otel.endpoint | toString) -}}
+  {{- end }}
+  {{- if $root.Values.otel.resourceAttributes }}
+    {{- $_ := set $envMap "OTEL_RESOURCE_ATTRIBUTES" ($root.Values.otel.resourceAttributes | toString) -}}
+  {{- end }}
 {{- end }}
 {{- range $secretFiles }}
-- name: {{ .env }}
-  value: {{ printf "/var/run/secrets/app/%s/%s" .secretName .key | quote }}
+  {{- $_ := set $envMap .env (printf "/var/run/secrets/app/%s/%s" .secretName .key) -}}
 {{- end }}
-{{- range $k := keys $root.Values.env | sortAlpha }}
+{{- range $k, $v := $root.Values.env }}
+  {{- $_ := set $envMap $k ($v | toString) -}}
+{{- end }}
+{{- range $k := keys $envMap | sortAlpha }}
 - name: {{ $k }}
-  value: {{ index $root.Values.env $k | toString | quote }}
+  value: {{ index $envMap $k | quote }}
 {{- end }}
 {{- end -}}
 

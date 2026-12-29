@@ -9,6 +9,7 @@ Pick a task. Each guide lists its own prerequisites. You can install one compone
 | Choose a Headlamp plugin and check permissions | [Headlamp](headlamp.md) |
 | Find pods without requests or spot a crowded node | [Node Overview](../../headlamp/node-overview/README.md) |
 | Find the IngressRoute behind a URL or check 5xx responses | [Traefik](../../headlamp/traefik/README.md) |
+| Deploy a single-process service with appkit defaults, routes, and migrations | [Helm App](../../charts/app/README.md) |
 | Deploy a few manifests from a values file | [Helm Extra](../../charts/extra/README.md) |
 | Build a disposable cluster and expose Headlamp through Istio | [Istio lab](../../notes/istio/labs/1-istio-k3d/README.md) |
 

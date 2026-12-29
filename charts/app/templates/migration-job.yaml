@@ -1,0 +1,35 @@
+{{- if .Values.migration.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-migrate" (include "app.fullname" .) | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migration
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    {{- with .Values.commonAnnotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- with .Values.migration.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ .Values.migration.ttlSecondsAfterFinished }}
+  template:
+    {{- include "app.podTemplate" (dict
+      "root" $
+      "isJob" true
+      "restartPolicy" "Never"
+      "containerName" "migrate"
+      "command" .Values.migration.command
+      "args" .Values.migration.args
+      "resources" .Values.migration.resources
+      "serviceAccountName" .Values.migration.serviceAccountName
+      "secretFiles" .Values.migration.secretFiles
+      "extraLabels" (dict "app.kubernetes.io/component" "migration")
+    ) | nindent 4 }}
+{{- end }}

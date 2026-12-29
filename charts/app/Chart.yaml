@@ -1,0 +1,20 @@
+apiVersion: v2
+name: app
+description: Universal application Helm chart (appkit-first 5-port North-South/East-West contract, Sealed Secrets, Traefik and Gateway API routes, PreSync migrations, and tpl extraDeploy)
+type: application
+version: 0.4.0
+appVersion: "0.4.0"
+home: https://github.com/karma-git/quiet-llama/tree/main/charts/app
+sources:
+  - https://github.com/karma-git/quiet-llama/tree/main/charts/app
+keywords:
+  - appkit
+  - helm
+  - microservices
+  - gateway-api
+  - traefik
+  - sealed-secrets
+maintainers:
+  - name: Andrew Horbach
+    email: andreyhorbach@gmail.com
+    url: https://andrewhorbach.com/

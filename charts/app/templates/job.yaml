@@ -1,0 +1,19 @@
+{{- if eq (include "app.workloadKind" .) "Job" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "app.fullname" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  {{- with (include "app.workloadAnnotations" . | trim) }}
+  {{- . | nindent 2 }}
+  {{- end }}
+spec:
+  backoffLimit: {{ .Values.workload.job.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.workload.job.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ .Values.workload.job.ttlSecondsAfterFinished }}
+  completions: {{ .Values.workload.job.completions }}
+  parallelism: {{ .Values.workload.job.parallelism }}
+  template:
+    {{- include "app.podTemplate" (dict "root" $ "isJob" true "restartPolicy" .Values.workload.job.restartPolicy) | nindent 4 }}
+{{- end }}

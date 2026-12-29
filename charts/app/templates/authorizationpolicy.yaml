@@ -1,0 +1,30 @@
+{{- if .Values.authorizationPolicy.enabled }}
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ include "app.fullname" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  {{- with .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "app.selectorLabels" . | nindent 6 }}
+  action: ALLOW
+  rules:
+    {{- range .Values.authorizationPolicy.rules }}
+    - from:
+        - source:
+            principals:
+              {{- toYaml .principals | nindent 14 }}
+      to:
+        - operation:
+            ports:
+              {{- range .ports }}
+              - {{ printf "%v" . | quote }}
+              {{- end }}
+    {{- end }}
+{{- end }}

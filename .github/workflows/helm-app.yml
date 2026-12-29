@@ -1,0 +1,33 @@
+name: Helm App CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'charts/app/**'
+      - 'tests/charts/test_app.py'
+      - '.github/workflows/helm-app.yml'
+  pull_request:
+    paths:
+      - 'charts/app/**'
+      - 'tests/charts/test_app.py'
+      - '.github/workflows/helm-app.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install --no-cache-dir PyYAML==6.0.3
+      - run: helm lint ./charts/app --set image.repository=ghcr.io/karma-git/example
+      - run: python3 -B -m unittest discover -s tests/charts -p 'test_app.py'
+      - run: helm package ./charts/app --destination "$RUNNER_TEMP"

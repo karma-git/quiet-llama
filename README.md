@@ -10,6 +10,7 @@ Quiet Llama brings together Kubernetes tools, desktop automation and hands-on Is
 | [Headlamp Traefik](headlamp/traefik/README.md) | Trace requests to routes and inspect traffic metrics. |
 | [Helm App](charts/app/README.md) | Deploy single-process services with appkit defaults, Traefik/Gateway API routes, PreSync migrations, and Sealed Secrets. |
 | [Helm Extra](charts/extra/README.md) | Deploy Kubernetes manifests from `extraDeploy` in a values file. |
+| [Audio Recorder](vicinae/audio-recorder/README.md) | Record a Linux microphone from Vicinae or the [Agent Skill](skills/audio-recorder/SKILL.md) and optionally transcribe locally. |
 | [Vicinae Freefall](vicinae/freefall/README.md) | Run and stop Freefall tasks on Linux Wayland desktops, including COSMIC. |
 | [Freefall Agent Skill](docs/users/freefall.md) | Use an existing Freefall CLI or MCP connection from a coding agent. |
 | [Bitwarden Secrets Agent Skill](docs/users/bws-secrets.md) | Inject Bitwarden Secrets Manager secrets into commands via the OS keyring without exposing values. |

@@ -15,6 +15,8 @@ Pick a task. Each guide lists its own prerequisites. You can install one compone
 
 ## Desktop automation
 
+[Audio Recorder](../../vicinae/audio-recorder/README.md) lets you start a Linux microphone recording in Vicinae or a coding agent and stop it from either interface. You can also transcribe saved files with a local whisper.cpp model.
+
 [Freefall for Vicinae](../../vicinae/freefall/README.md) is a Linux launcher. [Freefall Agent Skill](freefall.md) connects a coding agent to an existing Freefall installation. Both can use the same local Brain. Install either one or both.
 
 For your first check, run `detect` in the skill guide. A real dry run may share the screen. To stop a Linux client from Vicinae, choose **Freefall: Stop Agent** and check the run status in **Control Center**.

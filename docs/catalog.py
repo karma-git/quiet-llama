@@ -17,6 +17,7 @@ TOPICS = {
         "Traefik": "headlamp/traefik/README.md",
         "Helm-App": "charts/app/README.md",
         "Helm-Extra": "charts/extra/README.md",
+        "Audio-Recorder": "vicinae/audio-recorder/README.md",
         "Vicinae": "vicinae/freefall/README.md",
         "Freefall": "docs/users/freefall.md",
         "Freefall-Linux": "skills/freefall/references/linux.md",

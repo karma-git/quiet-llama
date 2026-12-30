@@ -62,6 +62,7 @@ class CatalogTests(unittest.TestCase):
             "BWS-Secrets",
             "BWS-Secrets-Setup",
             "BWS-Secrets-Platforms",
+            "Audio-Recorder",
             "Vicinae",
             "Releases",
             "Wiki",

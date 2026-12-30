@@ -1,0 +1,6 @@
+node_modules/
+dist/
+vicinae-env.d.ts
+*.tsbuildinfo
+.DS_Store
+assets/recorder.py

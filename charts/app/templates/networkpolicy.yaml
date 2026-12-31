@@ -23,10 +23,15 @@
   {{- $route := index $.Values.routes $name }}
   {{- if and $route.enabled (or $route.gatewayRef (gt (len $traefikPeer) 0)) }}
     {{- $hasRouteIngress = true }}
+  {{- else if and $route.enabled (not $np.ingress) }}
+    {{- fail "Traefik routes require networkPolicy.traefik or explicit networkPolicy.ingress rules" }}
   {{- end }}
 {{- end }}
 {{- $hasIngressCtrl := and .Values.routes.ingress.enabled (gt (len $ingressCtrlPeer) 0) }}
-{{- $hasMetricsIngress := and .Values.metrics.enabled (include "app.portEnabled" (dict "root" . "name" "admin")) }}
+{{- if and .Values.routes.ingress.enabled (not $hasIngressCtrl) (not $np.ingress) }}
+  {{- fail "routes.ingress requires networkPolicy.ingressController or explicit networkPolicy.ingress rules" }}
+{{- end }}
+{{- $hasMetricsIngress := .Values.metrics.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -66,7 +71,12 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ $np.monitoringNamespace }}
+              kubernetes.io/metadata.name: {{ $np.monitoringNamespace | quote }}
+          {{- with $np.monitoringPodLabels }}
+          podSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+          {{- end }}
       ports:
         - protocol: TCP
           port: {{ .Values.ports.admin.port }}
@@ -78,7 +88,10 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ $route.gatewayRef.namespace | default $.Release.Namespace }}
+              kubernetes.io/metadata.name: {{ $route.gatewayRef.namespace | default $.Release.Namespace | quote }}
+          podSelector:
+            matchLabels:
+              gateway.networking.k8s.io/gateway-name: {{ $route.gatewayRef.name | quote }}
       ports:
         - protocol: TCP
           port: {{ (index $.Values.ports $portName).port }}
@@ -102,6 +115,12 @@ spec:
     {{- toYaml . | nindent 4 }}
     {{- end }}
   {{- end }}
+  {{- include "app.egress" . }}
+{{- end }}
+
+{{/* Reused before the workload policy exists, on the migration hook only. */}}
+{{- define "app.egress" }}
+  {{- $np := .Values.networkPolicy }}
   {{- $hasEgress := or $np.allowDns $np.allowIstiod $np.allowAmbientHbone (ne .Values.otel.endpoint "") (gt (len $np.egress) 0) }}
   {{- if $hasEgress }}
   egress:

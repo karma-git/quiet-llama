@@ -1,8 +1,8 @@
 apiVersion: v2
 name: app
-description: Universal application Helm chart (appkit-first 5-port North-South/East-West contract, Sealed Secrets, Traefik and Gateway API routes, pre-deployment migrations, and tpl extraDeploy)
+description: Deploy a single workload with optional AppKit Go listeners, private admin probes and migration hooks
 type: application
-version: 0.0.1
+version: 0.1.0
 home: https://github.com/karma-git/quiet-llama/tree/main/charts/app
 sources:
   - https://github.com/karma-git/quiet-llama/tree/main/charts/app

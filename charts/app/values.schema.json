@@ -26,7 +26,10 @@
           "type": "string",
           "minLength": 1
         }
-      }
+      },
+      "required": [
+        "port"
+      ]
     },
     "probeSpec": {
       "type": "object",
@@ -82,7 +85,9 @@
       "properties": {
         "name": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 63,
+          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
         },
         "namespace": {
           "type": "string"
@@ -257,10 +262,12 @@
       "properties": {
         "repository": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^([^@\\s]+/)?[^@:\\s/]+$"
         },
         "tag": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^(|[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})$"
         },
         "pullPolicy": {
           "type": "string",
@@ -466,7 +473,9 @@
             "properties": {
               "name": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 15,
+                "pattern": "^[a-z]([a-z0-9-]*[a-z0-9])?$"
               },
               "port": {
                 "type": "integer",
@@ -542,7 +551,12 @@
         "shutdownDelay": {
           "type": "string"
         }
-      }
+      },
+      "required": [
+        "terminationGracePeriodSeconds",
+        "shutdownTimeout",
+        "shutdownDelay"
+      ]
     },
     "env": {
       "type": "object",
@@ -625,11 +639,15 @@
           },
           "secretName": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+            "maxLength": 253
           },
           "key": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "maxLength": 253
           },
           "optional": {
             "type": "boolean"
@@ -726,33 +744,10 @@
           "description": "Optional dedicated ServiceAccount for PreSync migration Jobs."
         },
         "secretFiles": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "env",
-              "secretName",
-              "key"
-            ],
-            "properties": {
-              "env": {
-                "type": "string",
-                "minLength": 1
-              },
-              "secretName": {
-                "type": "string",
-                "minLength": 1
-              },
-              "key": {
-                "type": "string",
-                "minLength": 1
-              },
-              "optional": {
-                "type": "boolean"
-              }
-            }
-          }
+          "$ref": "#/properties/secretFiles"
+        },
+        "env": {
+          "$ref": "#/properties/env"
         }
       }
     },
@@ -863,7 +858,8 @@
                           ]
                         }
                       }
-                    }
+                    },
+                    "minItems": 1
                   }
                 }
               }
@@ -936,6 +932,9 @@
           "items": {
             "type": "object"
           }
+        },
+        "monitoringPodLabels": {
+          "$ref": "#/definitions/stringMap"
         }
       }
     },

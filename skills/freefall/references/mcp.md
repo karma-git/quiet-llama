@@ -1,0 +1,11 @@
+# Connected Freefall MCP
+
+Discover the tools and schemas provided by the current host. Match their Freefall server and names, allowing for host prefixes. An installed `freefall mcp` binary only provides a server entry point. The skill does not register it. If the user asks for setup, use the [upstream client instructions](https://github.com/walidboulanouar/freefall#use-it-from-other-agents-mcp). Prefer local stdio. Keep credentials out of prompts and logs.
+
+- **Inspect** with `freefall_observe` only when sharing is authorized. It can return a screenshot, label, mode and task state. Check freshness and the selected app. Obtain a fresh frame after UI changes when needed. For status alone use `freefall_tasks` or `freefall_task_status` to avoid extra capture.
+- **Delegate** with `freefall_run_task` using one task, explicit `text` and a supported `mode`. Preserve the configured provider and decision model. Verify the target in the app before a private task. An idle mode change with `freefall_set_mode` cannot grant Drive consent.
+- **Follow** the returned `task_id` using the actual status schema (often `id`). Poll at a reasonable interval until a terminal state or the task's time limit. If the call times out or returns busy, check for an existing task before taking further action. Report an unknown result if the connection drops.
+- **Direct actions** via `freefall_act` require a fresh observation, supported command syntax and authorization for each effect. Leave element IDs to the current client. `freefall_decide` and optional `freefall_point` may invoke models. Never issue competing actions while a planner is busy.
+- **Stop** with `freefall_stop` on the same session and verify cancellation. Avoid changing a shared session's mode or stopping unrelated work.
+
+Without a connected desktop client the server may only offer dry-run or no capture. On Linux and Windows some clients exit after one task or a connection check ([upstream issue](https://github.com/walidboulanouar/freefall/issues/1510)). A running Brain alone does not imply continuous desktop access. If the session is missing, use the platform CLI only if that preserves the user's intended tool, target and consent.

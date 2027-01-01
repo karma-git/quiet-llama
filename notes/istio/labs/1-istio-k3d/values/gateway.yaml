@@ -1,7 +1,6 @@
 extraDeploy:
-  # gatewayClassName: istio — istiod сам разворачивает Deployment+Service
-  # (LoadBalancer) под этот Gateway, отдельный `helm install istio/gateway`
-  # для этого больше не нужен.
+  # The istio GatewayClass lets istiod create the Deployment and
+  # LoadBalancer Service without a separate gateway chart.
   - apiVersion: gateway.networking.k8s.io/v1
     kind: Gateway
     metadata:

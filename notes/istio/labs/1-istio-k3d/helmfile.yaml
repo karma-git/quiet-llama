@@ -4,9 +4,8 @@ repositories:
   - name: headlamp
     url: https://kubernetes-sigs.github.io/headlamp/
 
-# Gateway API CRD не поставляются helm-чартом — ставим kubectl-ом (как в
-# официальном istio.io гайде), один раз перед синком любых релизов, чтобы
-# istiod увидел CRD и сам создал GatewayClass "istio".
+# Install the Gateway API CRDs before the releases so istiod can
+# discover them and create the istio GatewayClass.
 hooks:
   - events: ["prepare"]
     showlogs: true
@@ -18,8 +17,7 @@ hooks:
           kubectl kustomize "github.com/kubernetes-sigs/gateway-api/config/crd?ref=v1.3.0" | kubectl apply -f -
 
 releases:
-  # Голые объекты без своего чарта (Namespace/ServiceAccount/ClusterRoleBinding)
-  # рендерятся через extraDeploy чарта karma-git/helm-extra.
+  # Helm Extra renders the namespaces listed in extraDeploy.
   - name: bare-objects
     namespace: default
     chart: oci://registry-1.docker.io/karmawow/extra
@@ -49,9 +47,8 @@ releases:
     values:
       - values/headlamp.yaml
 
-  # Gateway + HTTPRoute (Kubernetes Gateway API) вместо ручного
-  # `helm install istio-ingressgateway istio/gateway`: istiod по наличию
-  # Gateway с gatewayClassName=istio сам поднимает Deployment+Service.
+  # The Gateway and HTTPRoute direct traffic to Headlamp.
+  # istiod provisions the gateway Deployment and Service.
   - name: dashboard-gateway
     namespace: default
     chart: oci://registry-1.docker.io/karmawow/extra
@@ -70,5 +67,5 @@ releases:
           - -c
           - |
             echo ""
-            echo "Headlamp доступен через Istio Gateway (Gateway API), без proxy/port-forward и без логина:"
+            echo "Open Headlamp via the Istio gateway. This lab grants cluster-admin access without a login."
             echo "  http://localhost:9080/"

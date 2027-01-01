@@ -15,6 +15,13 @@ updates:
       npm:
         patterns: ['*']
   - package-ecosystem: npm
+    directory: /vicinae/freefall
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ['*']
+  - package-ecosystem: npm
     directories: [/bb/nexus, /bb/nexus-usage]
     schedule:
       interval: monthly

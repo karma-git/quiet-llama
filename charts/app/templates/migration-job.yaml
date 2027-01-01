@@ -1,0 +1,104 @@
+{{- if .Values.migration.enabled }}
+{{- $hook := default "helm" .Values.migration.hook }}
+{{- $migration := .Values.migration }}
+{{- $name := printf "%s-migrate" (include "app.fullname" . | trunc 55 | trimSuffix "-") }}
+{{- if eq $name (include "app.fullname" .) }}
+  {{- fail "choose a shorter fullname to keep the migration identity separate" }}
+{{- end }}
+{{- if ne $hook "none" }}
+  {{- if and .Values.serviceAccount.create (eq $migration.serviceAccountName (include "app.serviceAccountName" .)) }}
+    {{- fail "migration.serviceAccountName must exist before the hook, not be created by this release" }}
+  {{- end }}
+  {{- range $key := list "helm.sh/hook" "helm.sh/hook-weight" "helm.sh/hook-delete-policy" "argocd.argoproj.io/hook" "argocd.argoproj.io/sync-wave" "argocd.argoproj.io/hook-delete-policy" }}
+    {{- if or (hasKey $.Values.commonAnnotations $key) (hasKey $migration.annotations $key) }}
+      {{- fail (printf "migration hook ordering reserves annotation %s" $key) }}
+    {{- end }}
+  {{- end }}
+  {{- range .Values.imagePullSecrets }}
+    {{- if hasKey $.Values.sealedSecrets .name }}
+      {{- fail "migration imagePullSecrets must exist before the hook" }}
+    {{- end }}
+  {{- end }}
+  {{- range $migration.secretFiles }}
+    {{- if hasKey $.Values.sealedSecrets .secretName }}
+      {{- fail "migration.secretFiles must reference existing Secrets, not this release's sealedSecrets" }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- /* Use an independent pod identity and configuration even on the first install.
+       Never mutate the workload values or inherit its credentials/mounts. */}}
+{{- $values := deepCopy .Values }}
+{{- $_ := set $values "fullnameOverride" $name }}
+{{- $_ := set $values "serviceAccount" (dict "create" false "name" $migration.serviceAccountName "automount" false) }}
+{{- $_ := set $values "secretFiles" $migration.secretFiles }}
+{{- $_ := set $values "env" $migration.env }}
+{{- range $key := list "envFromConfigMaps" "envFromSecrets" "extraVolumes" "extraVolumeMounts" }}
+  {{- $_ := set $values $key (list) }}
+{{- end }}
+{{- $root := set (omit . "Values") "Values" $values }}
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "app.labels" $root | nindent 4 }}
+  {{- if eq $hook "helm" }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+  {{- else if eq $hook "argocd" }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+  {{- end }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "app.selectorLabels" $root | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  {{- include "app.egress" $root }}
+---
+{{- end }}
+{{- $hasAnnotations := or (ne $hook "none") .Values.commonAnnotations .Values.migration.annotations }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "app.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: migration
+  {{- if $hasAnnotations }}
+  annotations:
+    {{- if eq $hook "helm" }}
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    {{- else if eq $hook "argocd" }}
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    {{- end }}
+    {{- with .Values.commonAnnotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- with .Values.migration.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ .Values.migration.ttlSecondsAfterFinished }}
+  template:
+    {{- include "app.podTemplate" (dict
+      "root" $root
+      "isJob" true
+      "restartPolicy" "Never"
+      "containerName" "migrate"
+      "command" .Values.migration.command
+      "args" .Values.migration.args
+      "resources" .Values.migration.resources
+      "extraLabels" (dict "app.kubernetes.io/component" "migration")
+    ) | nindent 4 }}
+{{- end }}

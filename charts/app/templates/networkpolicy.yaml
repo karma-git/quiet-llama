@@ -1,0 +1,182 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+{{- $traefikPodLabels := dict "app.kubernetes.io/name" "traefik" }}
+{{- if kindIs "map" $np.traefik.podLabels }}
+{{- $traefikPodLabels = $np.traefik.podLabels }}
+{{- end }}
+{{- $traefikPeer := dict }}
+{{- if $np.traefik.namespace }}
+{{- $_ := set $traefikPeer "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" $np.traefik.namespace)) }}
+{{- end }}
+{{- if gt (len $traefikPodLabels) 0 }}
+{{- $_ := set $traefikPeer "podSelector" (dict "matchLabels" $traefikPodLabels) }}
+{{- end }}
+{{- $ingressCtrlPeer := dict }}
+{{- if $np.ingressController.namespace }}
+{{- $_ := set $ingressCtrlPeer "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" $np.ingressController.namespace)) }}
+{{- end }}
+{{- if $np.ingressController.podLabels }}
+{{- $_ := set $ingressCtrlPeer "podSelector" (dict "matchLabels" $np.ingressController.podLabels) }}
+{{- end }}
+{{- $hasRouteIngress := false }}
+{{- range $name, $portName := (include "app.routePorts" . | fromJson) }}
+  {{- $route := index $.Values.routes $name }}
+  {{- if and $route.enabled (or $route.gatewayRef (gt (len $traefikPeer) 0)) }}
+    {{- $hasRouteIngress = true }}
+  {{- else if and $route.enabled (not $np.ingress) }}
+    {{- fail "Traefik routes require networkPolicy.traefik or explicit networkPolicy.ingress rules" }}
+  {{- end }}
+{{- end }}
+{{- $hasIngressCtrl := and .Values.routes.ingress.enabled (gt (len $ingressCtrlPeer) 0) }}
+{{- if and .Values.routes.ingress.enabled (not $hasIngressCtrl) (not $np.ingress) }}
+  {{- fail "routes.ingress requires networkPolicy.ingressController or explicit networkPolicy.ingress rules" }}
+{{- end }}
+{{- $hasMetricsIngress := .Values.metrics.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "app.fullname" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  {{- with .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "app.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  {{- $hasIngress := or $np.allowAmbientHbone $hasMetricsIngress $hasRouteIngress $hasIngressCtrl (gt (len $np.ingress) 0) }}
+  {{- if $hasIngress }}
+  ingress:
+    {{- if $np.allowAmbientHbone }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              istio.io/dataplane-mode: ambient
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: default
+      ports:
+        - protocol: TCP
+          port: 15008
+    {{- end }}
+    {{- if $hasMetricsIngress }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $np.monitoringNamespace | quote }}
+          {{- with $np.monitoringPodLabels }}
+          podSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+          {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.ports.admin.port }}
+    {{- end }}
+    {{- range $name, $portName := (include "app.routePorts" . | fromJson) }}
+    {{- $route := index $.Values.routes $name }}
+    {{- if $route.enabled }}
+      {{- if $route.gatewayRef }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $route.gatewayRef.namespace | default $.Release.Namespace | quote }}
+          podSelector:
+            matchLabels:
+              gateway.networking.k8s.io/gateway-name: {{ $route.gatewayRef.name | quote }}
+      ports:
+        - protocol: TCP
+          port: {{ (index $.Values.ports $portName).port }}
+      {{- else if gt (len $traefikPeer) 0 }}
+    - from:
+        {{- toYaml (list $traefikPeer) | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ (index $.Values.ports $portName).port }}
+      {{- end }}
+    {{- end }}
+    {{- end }}
+    {{- if $hasIngressCtrl }}
+    - from:
+        {{- toYaml (list $ingressCtrlPeer) | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.ports.http.port }}
+    {{- end }}
+    {{- with $np.ingress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+  {{- include "app.egress" . }}
+{{- end }}
+
+{{/* Reused before the workload policy exists, on the migration hook only. */}}
+{{- define "app.egress" }}
+  {{- $np := .Values.networkPolicy }}
+  {{- $hasEgress := or $np.allowDns $np.allowIstiod $np.allowAmbientHbone (ne .Values.otel.endpoint "") (gt (len $np.egress) 0) }}
+  {{- if $hasEgress }}
+  egress:
+    {{- if $np.allowDns }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- end }}
+    {{- if $np.allowIstiod }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              app: istiod
+      ports:
+        - protocol: TCP
+          port: 15012
+        - protocol: TCP
+          port: 15017
+    {{- end }}
+    {{- if $np.allowAmbientHbone }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              istio.io/dataplane-mode: ambient
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+      ports:
+        - protocol: TCP
+          port: 15008
+    {{- end }}
+    {{- if .Values.otel.endpoint }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $np.monitoringNamespace | quote }}
+      ports:
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+    {{- end }}
+    {{- with $np.egress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,35 @@
+{{- if eq (include "app.workloadKind" .) "CronJob" }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "app.fullname" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  {{- with (include "app.workloadAnnotations" . | trim) }}
+  {{- . | nindent 2 }}
+  {{- end }}
+spec:
+  schedule: {{ .Values.workload.cronJob.schedule | quote }}
+  {{- if .Values.workload.cronJob.timeZone }}
+  timeZone: {{ .Values.workload.cronJob.timeZone | quote }}
+  {{- end }}
+  concurrencyPolicy: {{ .Values.workload.cronJob.concurrencyPolicy }}
+  successfulJobsHistoryLimit: {{ .Values.workload.cronJob.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.workload.cronJob.failedJobsHistoryLimit }}
+  suspend: {{ .Values.workload.cronJob.suspend }}
+  {{- if .Values.workload.cronJob.startingDeadlineSeconds }}
+  startingDeadlineSeconds: {{ .Values.workload.cronJob.startingDeadlineSeconds }}
+  {{- end }}
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "app.labels" . | nindent 8 }}
+    spec:
+      backoffLimit: {{ .Values.workload.job.backoffLimit }}
+      activeDeadlineSeconds: {{ .Values.workload.job.activeDeadlineSeconds }}
+      ttlSecondsAfterFinished: {{ .Values.workload.job.ttlSecondsAfterFinished }}
+      completions: {{ .Values.workload.job.completions }}
+      parallelism: {{ .Values.workload.job.parallelism }}
+      template:
+        {{- include "app.podTemplate" (dict "root" $ "isJob" true "restartPolicy" .Values.workload.job.restartPolicy) | nindent 8 }}
+{{- end }}

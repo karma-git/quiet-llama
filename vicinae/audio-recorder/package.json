@@ -1,0 +1,53 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/main/extra/schemas/extension.json",
+  "name": "audio-recorder",
+  "title": "Audio Recorder",
+  "description": "Record a Linux microphone, browse local WAV files and optionally transcribe with whisper.cpp.",
+  "icon": "microphone.svg",
+  "author": "karma-git",
+  "license": "MIT",
+  "platforms": [
+    "Linux"
+  ],
+  "categories": [
+    "Productivity",
+    "Media"
+  ],
+  "keywords": [
+    "microphone",
+    "audio",
+    "voice",
+    "whisper",
+    "record"
+  ],
+  "commands": [
+    {
+      "name": "recorder",
+      "title": "Audio Recorder",
+      "description": "Start or stop recording and manage recent recordings",
+      "mode": "view"
+    }
+  ],
+  "scripts": {
+    "prepare-helper": "cp ../../skills/audio-recorder/scripts/recorder.py assets/recorder.py",
+    "predev": "npm run prepare-helper",
+    "dev": "vici develop",
+    "prebuild": "npm run prepare-helper",
+    "build": "vici build",
+    "lint": "vici lint",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run prepare-helper",
+    "test:virtual": "npm run build -- --out dist && node tests/virtual.cjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react-test-renderer": "19.1.0",
+    "react-test-renderer": "19.1.1",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}

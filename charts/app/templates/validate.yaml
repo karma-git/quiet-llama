@@ -1,0 +1,62 @@
+{{- /* Validate the effective profile, including inferred ports and env precedence. */ -}}
+{{- $batch := include "app.isJobWorkload" . -}}
+{{- $service := include "app.serviceEnabled" . -}}
+{{- $names := dict -}}
+{{- $numbers := dict -}}
+{{- $tcp := dict -}}
+{{- $expected := dict "MCP_ENABLED" "false" -}}
+{{- $portKeys := concat (values (include "app.portEnv" . | fromJson)) (list "MCP_ENABLED") -}}
+{{- range (include "app.listeners" . | fromJsonArray) -}}
+  {{- $port := toString .port -}}
+  {{- $socket := printf "%s/%s" $port (default "TCP" .protocol) -}}
+  {{- if or (hasKey $names .name) (hasKey $numbers $socket) -}}
+    {{- fail (printf "duplicate listener name or port: %s %s" .name $socket) -}}
+  {{- end -}}
+  {{- $_ := set $numbers $socket true -}}
+  {{- $_ := set $names .name true -}}
+  {{- if eq (default "TCP" .protocol) "TCP" -}}
+    {{- $_ := set $tcp .name true -}}
+    {{- $_ := set $tcp $port true -}}
+  {{- end -}}
+  {{- if .env -}}
+    {{- $_ := set $expected .env $port -}}
+    {{- if eq .name "mcp" }}{{- $_ := set $expected "MCP_ENABLED" "true" -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if and $batch (or $service $names) -}}
+  {{- fail "Job and CronJob do not support listeners or Service" -}}
+{{- end -}}
+{{- if and .Values.metrics.enabled (not (and $service (include "app.portEnabled" (dict "root" . "name" "admin")))) -}}
+  {{- fail "metrics.enabled requires an enabled Service and admin port" -}}
+{{- end -}}
+{{- range $name, $spec := .Values.probes -}}
+  {{- if and (include "app.probeEnabled" (dict "root" $ "name" $name)) (not (hasKey $tcp (toString $spec.port))) -}}
+    {{- fail (printf "probes.%s.port must target an enabled TCP listener" $name) -}}
+  {{- end -}}
+{{- end -}}
+{{- if .Values.appkitDefaults -}}
+  {{- range $key := $portKeys -}}
+    {{- if and (hasKey $.Values.env $key) (ne (toString (index $.Values.env $key)) (index $expected $key)) -}}
+      {{- fail (printf "env.%s conflicts with ports, configure the listener under ports" $key) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $life := .Values.lifecycle -}}
+  {{- $env := mergeOverwrite (dict "SHUTDOWN_TIMEOUT" $life.shutdownTimeout "SHUTDOWN_DELAY" $life.shutdownDelay) .Values.env -}}
+  {{- $timeout := include "app.seconds" $env.SHUTDOWN_TIMEOUT | float64 -}}
+  {{- $delay := include "app.seconds" $env.SHUTDOWN_DELAY | float64 -}}
+  {{- if or (ge $delay $timeout) (ge $timeout (float64 $life.terminationGracePeriodSeconds)) -}}
+    {{- fail "require shutdownDelay < shutdownTimeout < terminationGracePeriodSeconds" -}}
+  {{- end -}}
+{{- end -}}
+{{- range $profile := list .Values .Values.migration -}}
+  {{- $seen := dict -}}
+  {{- range $profile.secretFiles -}}
+    {{- if or (eq .key ".") (hasPrefix ".." .key) (hasKey $seen .env) -}}
+      {{- fail "secretFiles requires safe key paths and unique env names" -}}
+    {{- end -}}
+    {{- $_ := set $seen .env true -}}
+    {{- if and $.Values.appkitDefaults (or (has .env $portKeys) (has .env (list "SHUTDOWN_TIMEOUT" "SHUTDOWN_DELAY"))) -}}
+      {{- fail (printf "secretFiles cannot supply typed AppKit setting %s" .env) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}

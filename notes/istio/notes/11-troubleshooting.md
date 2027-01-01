@@ -1,50 +1,50 @@
 # 11. Troubleshooting
 
-## Обзор главы
-Istio CLI (`istioctl`) и Kubernetes CLI (`kubectl`) как первые инструменты диагностики Istio service mesh — типичный сценарий: применили Gateway/VirtualService, а конфигурация не работает как ожидалось или выдаёт ошибки.
+## Chapter overview
+Start with the Istio CLI (`istioctl`) and Kubernetes CLI (`kubectl`) when investigating mesh behavior. A typical case is a new Gateway or VirtualService that fails to route requests as expected.
 
-К концу главы нужно уметь:
+The main goals are to
 
-- Валидировать и верифицировать установки Istio
-- Диагностировать проблемы установки
-- Инспектировать конфигурацию и статус Envoy proxy
+- validate and verify an Istio installation
+- diagnose installation problems
+- inspect Envoy proxy configuration and status.
 
 ## Installation Issues
 
-Перед установкой:
+Before installation, check cluster prerequisites and validate the manifest.
 ```
-istioctl x precheck        # проверка соответствия кластера требованиям Istio (экспериментальная команда)
-istioctl validate -f istio-operator.yaml   # валидация корректности Istio-ресурса (включая IstioOperator)
+istioctl x precheck        # Check cluster prerequisites (experimental command)
+istioctl validate -f istio-operator.yaml   # Validate the Istio resource
 ```
-`validate` проверяет installation values, mesh config, tag, revision, hub, корректность имён ingress/egress gateway. Пример ошибки:
+In the versions used for these notes, `validate` checks installation values, mesh configuration, tag, revision, hub and ingress or egress gateway names. A typical error looks like this.
 ```
 Error: 1 error occurred:
 * IstioOperator//: failed to unmarshall mesh config: unknown field "wrongValue" in istio.mesh.v1alpha1.MeshConfig
 ```
 
-Если установка зависает/таймаутит — проверить сообщение об ошибке + состояние Deployment/Pod в `istio-system` через `kubectl` (частые причины: нехватка CPU/памяти, проблемы Kubernetes-сети).
+If installation hangs or times out, inspect the reported error. Use kubectl to check Deployments and pods in `istio-system` for insufficient CPU or memory and Kubernetes networking problems.
 
 ### Configuration Issues
-Ошибки конфигурации (опечатки, некорректные отступы) — обычно самые простые. Istio неплохо отклоняет невалидные конфигурации.
+Typos and indentation errors are often easy to identify. Istio rejects many malformed configurations when they are submitted.
 
-Если ресурс применился, но ожидаемой функциональности нет — `istioctl analyze`:
+For an accepted resource that behaves unexpectedly, run `istioctl analyze`.
 ```
 istioctl analyze
 ```
-Может запускаться против кластера или (best practice) против файлов конфигурации до применения. Обнаруживает: deprecated фичи, невалидные аннотации, конфликтующие mTLS policy, недостижимые правила VirtualService и т.д.
+Run analysis on configuration files before applying them or against the cluster. It can identify deprecated features, invalid annotations, conflicting mTLS policies and unreachable VirtualService rules.
 
-Пример — Gateway ссылается на несуществующий ingress gateway под:
+In this example the Gateway selector matches no ingress gateway pod.
 ```
 Error [IST0101] (Gateway default/my-gateway) Referenced selector not found: "app=my-gateway-controller"
 ```
 
-`istioctl validate` — работает только с YAML-файлами, валидирует Service, Deployment, IstioOperator (например, соответствие Kubernetes Service конвенциям именования портов Istio, наличие canonical version/name лейблов на Deployment).
+`istioctl validate` reads YAML files. Its checks include Istio port naming conventions on Kubernetes Services, canonical version and name labels on Deployments and support for the supplied installation configuration.
 
 ## Control Plane Logs
 
-Если ошибок при применении ресурса нет, но конфигурация не работает — сначала смотреть логи control plane (**istiod**): показывают, была ли конфигурация действительно запушена в data plane, и есть ли warning/error/info о push.
+When the API accepts a resource but traffic still behaves unexpectedly, check the **istiod** control plane logs. Look for configuration pushes to the data plane and related warnings or errors.
 
-Пример: синтаксически валидный ServiceEntry с `resolution: STATIC`, но без эндпоинтов:
+The example uses a syntactically valid ServiceEntry with `resolution: STATIC` and no endpoints.
 ```json
 Push Status: {
   "pilot_eds_no_instances": {
@@ -53,18 +53,18 @@ Push Status: {
 }
 ```
 
-**ControlZ** — встроенный framework интроспекции istiod: состояние control plane, управление logging scopes.
+**ControlZ** provides visibility into istiod and controls its logging scopes.
 ```
 istioctl dashboard controlz deployment/istiod.istio-system
 ```
-Команда открывает port-forward к istiod и дашборд в браузере — memory usage, env-переменные, command line arguments, версия, процесс, изменение logging scopes (например, для получения больше логов по конкретному scope).
+This command opens a port-forward to istiod and displays a dashboard in the browser. Inspect memory usage, environment, arguments, version and process details. Increase logging for a specific scope if needed. Keep this dashboard local and redact sensitive output.
 
 ## Envoy Proxy Status and Configuration
 
-Пять инструментов для глубокой диагностики конфигурации Envoy, сгенерированной Istio:
+The following five tools help inspect the Envoy configuration that Istio generated.
 
 ### `istioctl proxy-status`
-Проверяет, синхронизирована ли и запушена ли Envoy-конфигурация (clusters, listeners, routes, endpoints) на data plane прокси:
+Check whether the data plane has received and acknowledged cluster, listener, route and endpoint configuration.
 ```
 istioctl ps
 ```
@@ -73,57 +73,57 @@ NAME                                  CLUSTER     CDS          LDS          EDS 
 curl-...default                       Kubernetes  SYNCED (0s)  SYNCED (0s)  SYNCED (0s)  SYNCED (0s)  IGNORED  istiod-...              1.26.3
 istio-ingressgateway-...istio-system  Kubernetes  SYNCED (3s)  SYNCED (3s)  SYNCED (3s)  IGNORED      IGNORED  istiod-...              1.26.3
 ```
-`RDS: IGNORED` для ingress gateway пода означает отсутствие Gateway-конфигурации для этого gateway. После применения Gateway resource статус сменится на `SYNCED`. Задержка push → статус `STALE`.
+In this example `RDS: IGNORED` means the ingress gateway has no relevant Gateway configuration. Once the Gateway is applied and acknowledged, the status becomes `SYNCED`. A delayed acknowledgment can show as `STALE`.
 
 ### `istioctl proxy-config`
-Получение Envoy-конфигурации конкретного пода — listeners, clusters, routes или полная конфигурация, в табличном или YAML/JSON формате:
+Retrieve listeners, clusters, routes or the full Envoy configuration for one pod. Select a table, YAML or JSON as needed.
 ```
 istioctl pc cluster deploy/httpbin.default
 istioctl pc cluster deploy/httpbin.default --port 8000
 istioctl pc cluster deploy/httpbin.default --port 8000 -o json
 ```
-Вывод показывает имя DestinationRule (если применимо) или VirtualService (при выводе routes).
+The output can identify the associated DestinationRule or the VirtualService behind a route.
 
 ### `proxy-config log`
-Проверка/установка уровня логирования компонентов Envoy в конкретном поде:
+Inspect the log levels of Envoy components in a specific pod.
 ```
 istioctl pc log deploy/httpbin.default
 ```
-Изменение уровня логирования конкретного логгера — флаг `--level` в формате `logger:level`:
+Change an individual logger with `--level` in `logger:level` format.
 ```
 istioctl pc log deploy/httpbin.default --level http:debug
 ```
-Несколько логгеров — через запятую.
+Separate multiple loggers with commas. Restore the original levels after diagnosis.
 
 ### Capturing Network Traffic Using Debug Containers
-Для диагностики трафика между workload'ом и sidecar — **ephemeral containers** Kubernetes:
+In a disposable, authorized lab, Kubernetes **ephemeral containers** can help diagnose traffic between a workload and its sidecar. Limit inspection to your own test data.
 ```
 kubectl debug -it $(kubectl get pod -l app=httpbin -ojsonpath='{.items[0].metadata.name}') --image=nicolaka/netshoot --target istio-proxy
 ```
-Запускает эфемерный контейнер с образом `nicolaka/netshoot` (набор debug-утилит), таргетируя контейнер `istio-proxy`.
+This starts an ephemeral container with the `nicolaka/netshoot` diagnostic image, targeting the `istio-proxy` container.
 
-Захват трафика между istio-proxy и приложением — интерфейс `eth0`:
+The `eth0` interface shows traffic entering and leaving the pod.
 ```
 tcpdump -i eth0
 ```
-Захват трафика между прокси и самим workload'ом — loopback интерфейс `lo`:
+The loopback interface `lo` shows local traffic between the proxy and the application.
 ```
 tcpdump -i lo
 ```
 
 ### The Envoy Proxy Dashboard
-Дашборд конкретного Envoy-прокси:
+Open the dashboard for the selected Envoy proxy.
 ```
 istioctl dashboard proxy deploy/httpbin.default
 ```
-Открывает в браузере: полная Envoy-конфигурация (как через `proxy-config`), список статистики, runtime-информация, изменение уровней логирования.
+The browser displays the proxy configuration, statistics, runtime information and logging controls.
 
 ## Chapter Summary
-После главы нужно уметь:
+You should now be able to
 
-- Валидировать и верифицировать установки Istio
-- Диагностировать проблемы установки и инспектировать конфигурацию Envoy
-- Использовать дашборд ControlZ для получения информации о состоянии control plane Istio
+- validate and verify an Istio installation
+- investigate installation problems and inspect Envoy configuration
+- use ControlZ to check Istio control plane status.
 
 ## Knowledge Check
-Необязательный квиз для самопроверки — пройти интерактивно на портале.
+Complete the optional knowledge check independently on the course portal.

@@ -1,0 +1,23 @@
+ports:
+  http: {enabled: true, port: 8180}
+  admin: {enabled: true, port: 9190}
+env: {WEB: "true", TOKEN: "fallback"}
+secretFiles:
+  - {env: TOKEN_FILE, secretName: runtime, key: token}
+migration:
+  enabled: true
+  backoffLimit: 0
+  secretFiles:
+    - {env: POSTGRES_DSN_FILE, secretName: migrator, key: dsn}
+routes:
+  public:
+    enabled: true
+    hostnames: [smoke.example.test]
+    entryPoints: [web]
+    tls: false
+networkPolicy:
+  traefik: {namespace: kube-system}
+  egress:
+    - to:
+        - podSelector: {matchLabels: {run: pg}}
+      ports: [{protocol: TCP, port: 5432}]

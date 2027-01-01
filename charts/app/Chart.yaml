@@ -1,0 +1,19 @@
+apiVersion: v2
+name: app
+description: Deploy a single workload with optional AppKit Go listeners, private admin probes and migration hooks
+type: application
+version: 0.1.0
+home: https://github.com/karma-git/quiet-llama/tree/main/charts/app
+sources:
+  - https://github.com/karma-git/quiet-llama/tree/main/charts/app
+keywords:
+  - appkit
+  - helm
+  - microservices
+  - gateway-api
+  - traefik
+  - sealed-secrets
+maintainers:
+  - name: Andrew Horbach
+    email: andreyhorbach@gmail.com
+    url: https://andrewhorbach.com/

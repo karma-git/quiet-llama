@@ -1,59 +1,59 @@
 # 08. Security
 
-## Обзор главы
-Концепции безопасности в Istio: identity (SPIFFE), разница между аутентификацией и авторизацией, настройка authorization policies, mTLS.
+## Chapter overview
+This chapter covers workload identities (SPIFFE), authentication, authorization policies and mutual TLS in Istio.
 
-К концу главы нужно уметь:
+The main goals are to
 
-- Описывать управление сертификатами в cloud native окружениях
-- Реализовывать mutual TLS (mTLS) для безопасной коммуникации сервисов
-- Автоматизировать управление сертификатами через Istio
-- Использовать Istio для аутентификации и авторизации
-- Настраивать режимы и политики mTLS
+- explain certificate management in cloud-native environments
+- implement mutual TLS (mTLS) between services
+- automate certificate management with Istio
+- authenticate and authorize requests
+- configure mTLS modes and policies.
 
 ## Managing Secure Communications
 
-Управление сертификатами в cloud native окружениях сложно из-за динамичности и распределённости: жизненный цикл сертификатов (выпуск, продление, отзыв) усложняется с ростом числа сервисов. Ручные процессы не подходят для эфемерных, автоскейлящихся сервисов — нужна автоматизация.
+Dynamic workloads make it difficult to issue, renew and revoke certificates by hand. Short-lived instances and autoscaling increase the need for automated certificate management.
 
-**mTLS** (в отличие от обычного TLS, где сертификат предъявляет только сервер) — обе стороны (клиент и сервер) предъявляют и проверяют сертификаты друг друга. Более безопасно, но сложнее в реализации/поддержке.
+With **mTLS**, both sides present and verify certificates. Authenticating both client and server requires a way to manage identity, trust and rotation.
 
-Istio автоматизирует управление сертификатами и mTLS-конфигурацию, даёт унифицированный способ применения security policy между сервисами mesh (через `AuthorizationPolicy` и др.). Основа mTLS и любых access control policy — уникальные идентичности (identities), присваиваемые workload'ам.
+Istio automates certificate management and mTLS configuration. Workload identities support mutual authentication and consistent access rules through resources such as `AuthorizationPolicy`.
 
 ## Identity in Istio
 
-Istio выдаёт workload'ам identity в виде **X.509 сертификатов**. Идентичности используются для mTLS и для enforcement access control policy через `AuthorizationPolicy`.
+Istio represents workload identities with **X.509 certificates**. These identities support mTLS and principal-based authorization rules.
 
-**Citadel** (компонент control plane Istio) выступает как Certificate Authority (CA), выпускает сертификаты workload'ам. По умолчанию Istio CA генерирует self-signed root-сертификат/ключевую пару для подписи всех workload-сертификатов. Для production — свои сертификаты, интеграция с cert-manager. Root CA сертификат — trust anchor для всей коммуникации внутри mesh и между кластерами (multi-cluster).
+The certificate authority (CA) in istiod, historically called **Citadel**, issues workload certificates. The default installation can generate a self-signed root. Production deployments can supply their own CA or integrate a certificate manager. The trusted root anchors verification within the mesh and across participating clusters.
 
-Istio реализует спецификацию **SPIFFE** (Secure Production Identity Framework for Everyone) — как и где кодировать identity workload'а внутри **SVID** (SPIFFE Verifiable Identity Document). В Istio SVID — это X.509 сертификат, identity кодируется в поле **SAN** (Subject Alternate Name).
+**SPIFFE** (Secure Production Identity Framework for Everyone) describes how to represent workload identity in a **SPIFFE Verifiable Identity Document (SVID)**. Istio uses the **Subject Alternative Name (SAN)** extension of an X.509 certificate.
 
-**SPIFFE ID** — уникальная строка идентификации workload'а:
+A **SPIFFE ID** identifies a workload using a URI.
 ```
 spiffe://<trust domain>/<path>
 ```
-Istio использует namespace и service account workload'а как path:
+In Istio, the namespace and service account form the path.
 ```
 spiffe://cluster.local/ns/default/sa/backend
 ```
-**Trust domain** — строка, идентифицирующая корень доверия системы (по умолчанию в Istio — `cluster.local`); может представлять организацию, окружение, департамент. Настраивается при установке в mesh config.
+A **trust domain** names a trust boundary. It defaults to `cluster.local` in Istio and can represent an organization, environment or department. Configure it through the mesh settings.
 
-При коммуникации сервисов через mTLS происходит обмен сертификатами; Envoy умеет верифицировать сертификат и извлекать SPIFFE ID из SAN — этот ID даёт сервису identity, используемую далее для access control.
+During the mTLS handshake Envoy verifies the peer certificate. It can extract the SPIFFE ID from the SAN and use that identity during authorization.
 
 ## Delivering Certificates to Workloads
 
-Три компонента доставки сертификатов:
+Three components participate in certificate delivery.
 
-- **Citadel** — выпускает сертификаты, часть control plane (istiod)
-- **istio-agent** (он же pilot-agent) — работает в sidecar-контейнере, получает сертификаты от Citadel, отдаёт их Envoy через **SDS** (Secret Discovery Service)
-- **Envoy proxy** — sidecar-прокси, подключается к istio-agent, получает сертификаты через SDS
+- **Citadel**, the CA in istiod, signs workload certificates.
+- **istio-agent** (pilot-agent) runs in the sidecar container and serves credentials through **SDS** (Secret Discovery Service).
+- **Envoy** connects to the local agent for its credentials.
 
-Istio Agent (бинарник `pilot-agent`) запускает Envoy proxy и выступает SDS-сервером:
+The Istio agent starts Envoy and acts as an SDS server. The [Istio certificate lifecycle](https://istio.io/latest/docs/concepts/security/#identity-and-certificate-management) starts locally.
 
-1. Отправляет CSR (Certificate Signing Requests) в Citadel
-2. Делает подписанные сертификаты и ключи доступными для Envoy через SDS
-3. Ротирует сертификаты до истечения срока действия
+1. The agent generates a private key and sends a certificate signing request (CSR) to istiod.
+2. It delivers the signed certificate and locally generated key to Envoy over SDS.
+3. It rotates credentials before the certificate expires.
 
-**SDS** — один из xDS API (динамическая конфигурация Envoy). Istio Agent запускает Envoy, передавая Unix Domain Socket для стриминга сертификатов. Преимущество SDS — не требует рестарта workload'а при ротации сертификата: новый сертификат подхватывается Envoy сразу.
+**SDS** belongs to the xDS APIs for dynamic Envoy configuration. The agent provides a Unix domain socket for credential updates. Envoy picks up a rotated certificate without a workload restart.
 
 ```mermaid
 sequenceDiagram
@@ -61,42 +61,42 @@ sequenceDiagram
     participant Agent as istio-agent (pilot-agent)
     participant Envoy as Envoy proxy
     Agent->>Citadel: CSR (Certificate Signing Request)
-    Citadel-->>Agent: подписанный сертификат + ключ
-    Agent->>Envoy: сертификат через SDS (Unix Domain Socket)
-    Note over Envoy: при ротации — новый сертификат подхватывается без рестарта
+    Citadel-->>Agent: Signed certificate
+    Agent->>Envoy: Certificate and local private key via SDS (Unix domain socket)
+    Note over Envoy: Rotation updates credentials without a restart
 ```
 
 ## Authentication and Authorization
 
-**Authentication** — проверка идентичности принципала (пользователь или сервис). Пример: логин по паролю на сайте → аутентифицированный принципал. Для сервиса — наличие identity (X.509-сертификат в Istio) делает его аутентифицированным принципалом. Authentication не говорит, ЧТО принципал может делать.
+**Authentication** verifies the identity of a principal, such as a user or service. Examples include verifying user credentials at sign-in or validating a workload certificate in a handshake.
 
-**Authorization** — определение, разрешено ли принципалу выполнить действие над ресурсом (проверка прав уже аутентифицированного принципала).
+**Authorization** determines whether that principal may perform a given action on a resource.
 
-Ресурсы Istio для authN/authZ:
-| Ресурс | Назначение |
+Istio uses three main resources for these decisions.
+| Resource | Purpose |
 |---|---|
-| `PeerAuthentication` | Service-to-service аутентификация внутри mesh |
-| `RequestAuthentication` | Аутентификация пользователей, валидация JWT прокси Envoy |
-| `AuthorizationPolicy` | Правила авторизации — разрешить/запретить запрос |
+| `PeerAuthentication` | Service-to-service authentication inside the mesh |
+| `RequestAuthentication` | End-user authentication through JWT validation by Envoy |
+| `AuthorizationPolicy` | Rules for allowing or denying requests |
 
-`PeerAuthentication` и `RequestAuthentication` извлекают информацию о принципале (сервис или конечный пользователь) и делают её доступной для `AuthorizationPolicy` — можно комбинировать user- и service-принципалы в одной политике.
+The two authentication resources make workload and end-user identities available to `AuthorizationPolicy`. A single policy can use both kinds of principal.
 
 ## Mutual TLS (mTLS)
 
-**mTLS включён по умолчанию** для всех сервисов Istio mesh. Envoy-прокси получают сертификаты, выполняют mTLS handshake, верифицируют сертификаты, извлекают SPIFFE ID.
+Istio normally configures **automatic mTLS** between capable mesh workloads. Envoy proxies receive certificates, perform the handshake, verify peer certificates and extract SPIFFE identities.
 
-Для онбординга сервисов без sidecar/сертификата — **permissive mTLS mode** (тоже дефолтная настройка): сервисы в mesh принимают и plaintext, и mTLS трафик.
+**Permissive mode** accepts both plaintext and mTLS on inbound connections by default. This allows gradual onboarding of workloads that do not yet have mesh certificates.
 
-**`PeerAuthentication`** конфигурирует mTLS для **входящего** трафика (перехватываемого sidecar-прокси). Для **исходящего** трафика — `DestinationRule` (из главы про traffic management) — форвардить как есть или инициировать TLS/mTLS.
+**`PeerAuthentication`** controls **inbound** mTLS at the sidecar. A **DestinationRule** can override **outbound** TLS behavior, including TLS origination and mutual authentication.
 
-### Режимы mTLS (`PeerAuthentication`)
+### Sidecar mTLS modes in PeerAuthentication
 
-- **PERMISSIVE** — принимает и plaintext, и mTLS
-- **STRICT** — только mTLS
-- **DISABLE** — mTLS отключён
-- **UNSET** — наследуется от родительской области (mesh/namespace/workload)
+- **PERMISSIVE** accepts both plaintext and mTLS.
+- **STRICT** requires mTLS.
+- **DISABLE** turns off mTLS for the selected traffic.
+- **UNSET** inherits from a parent scope.
 
-Настройка на уровнях: mesh, namespace, workload, port. Самая специфичная конфигурация имеет приоритет (workload > namespace).
+Settings can apply to the mesh, a namespace, a workload or a port. A more specific setting takes precedence.
 
 ```yaml
 apiVersion: security.istio.io/v1beta1
@@ -114,11 +114,11 @@ spec:
     9000:
       mode: DISABLE
 ```
-Настройка применяется к workload'ам с лейблом `app: backend` в namespace `prod`, mTLS = STRICT, но для порта 9000 (порт контейнера/workload, НЕ Kubernetes Service) — mTLS отключён (`portLevelMtls`).
+This policy selects workloads labeled `app: backend` in `prod`. It requires mTLS except on port 9000. The `portLevelMtls` key refers to the workload's port, which may differ from the Kubernetes Service port.
 
 ## User Authentication in Istio
 
-Аутентификация конечных пользователей через **JWT**. `RequestAuthentication` определяет список JWT для валидации и правила проверки. По умолчанию Istio ищет токен в заголовке `Authorization`, валидирует issuer, audience, JWKs URI (для проверки подписи).
+**JWT** validation can identify end users. `RequestAuthentication` describes accepted issuers, audiences and the keys used to validate signatures. Envoy normally looks for the bearer token in the `Authorization` header. Use an authorization rule when a token must be present.
 
 ```yaml
 apiVersion: security.istio.io/v1
@@ -139,9 +139,9 @@ spec:
         - header: x-sub
           claim: sub
 ```
-`forwardOriginalToken: true` — по умолчанию токен вырезается из запроса, нужно явно указать форвардинг оригинального токена. `outputClaimToHeaders` — claims из JWT выводятся в заголовки.
+Set `forwardOriginalToken: true` to keep the original token in the forwarded request. The default behavior removes it. `outputClaimToHeaders` copies selected claims into headers.
 
-### Кастомный заголовок/query-параметр для токена
+### Selecting a custom token header or query parameter
 ```yaml
 jwtRules:
   - issuer: "testing@secure.istio.io"
@@ -156,29 +156,29 @@ jwtRules:
 
 ## Authorization Policies
 
-Действия `AuthorizationPolicy`: **CUSTOM**, **DENY**, **ALLOW** (действие по умолчанию), **AUDIT** (только логирует, не блокирует).
+`AuthorizationPolicy` supports **CUSTOM**, **DENY**, **ALLOW** (the default action) and **AUDIT**. AUDIT marks traffic for auditing when an appropriate logging plugin is configured.
 
-Порядок вычисления при нескольких политиках:
+Evaluation proceeds in the following order.
 
-1. Если есть CUSTOM-политики — вычислить их, разрешить/запретить
-2. Если есть подходящие DENY-политики — запретить
-3. Если нет ALLOW-политик — разрешить
-4. Если есть подходящие ALLOW-политики — разрешить
-5. Иначе — запретить
+1. Evaluate applicable CUSTOM policies. Stop if the external authorizer denies the request.
+2. Deny the request if any DENY policy matches.
+3. Allow the request if there are no applicable ALLOW policies.
+4. Allow the request if an ALLOW policy matches.
+5. Otherwise deny it.
 
-`CUSTOM` используется с внешним authorization provider (например, Open Policy Agent/OPA), настраивается в mesh config.
+`CUSTOM` delegates to an external authorization provider, such as Open Policy Agent (OPA), configured in the mesh.
 
-Политики могут быть на разных уровнях (workload, namespace, mesh) — более специфичный DENY на namespace-уровне заблокирует запрос вне зависимости от ALLOW на workload-уровне (DENY даже не будет "перебит" — эта DENY-политика проверяется раньше).
+Policies can cover workloads, namespaces or the mesh. An applicable namespace DENY policy takes effect before an ALLOW rule on a workload.
 
-### Структура правила
+### Structure of a rule
 
-- **`from`** — источники запроса. Если не указано — разрешён любой источник. `principals` — SPIFFE ID(ы) из сертификата; `requestPrincipals` — идентичность конечного пользователя (`<issuer>/<subject>`); также `namespaces`, `ipBlocks`, `remoteIpBlocks` и их негативные варианты (`notNamespaces`, `notPrincipals`, `notRequestPrincipals`, `notIpBlocks`)
-- **`to`** — операции запроса: `hosts`, `ports`, `methods`, `paths` (и их негативные варианты)
-- **`when`** — доп. условия: заголовки, remote/source IP, auth-принципалы и audience, claims и т.д. (`values`/`notValues`)
+- **`from`** selects request sources. When omitted, any source matches. Fields include `principals` for workload identities, `requestPrincipals` for users (`<issuer>/<subject>`), `namespaces`, `ipBlocks` and `remoteIpBlocks`. Negative variants include `notNamespaces`, `notPrincipals`, `notRequestPrincipals` and `notIpBlocks`.
+- **`to`** describes operations with `hosts`, `ports`, `methods`, `paths` and negative variants.
+- **`when`** adds conditions on headers, addresses, identities, audience and claims using `values` or `notValues`.
 
-Внутри каждой секции элементы списка комбинируются через **OR**.
+Entries in `from` are alternatives, as are entries in `to`. A matching source, a matching operation and all `when` conditions must hold together. See the [rule reference](https://istio.io/latest/docs/reference/config/security/authorization-policy/#Rule).
 
-### Пример ALLOW-политики
+### Example ALLOW policy
 ```yaml
 apiVersion: security.istio.io/v1beta1
 kind: AuthorizationPolicy
@@ -204,25 +204,25 @@ spec:
         - key: request.auth.claims[iss]
           values: ["https://prodissuer.mycompany.com"]
 ```
-Без явного workload selector политика применяется ко всем workload'ам namespace `prod`. Для применения ко всему mesh — деплой в `istio-system`.
+Without a workload selector this policy covers all workloads in `prod`. A selector-free policy in the root namespace, typically `istio-system`, can apply mesh-wide.
 
-Разрешает запросы от workload'а с service account `cluster.local/ns/prod/sa/frontend` ИЛИ от любого workload'а в namespace `test`, только методы GET на `/api*` или POST на `/data`, при условии что issuer JWT — `https://prodissuer.mycompany.com`. Всё остальное для `prod` — запрещено.
+The allowed source is the `cluster.local/ns/prod/sa/frontend` identity or a workload in `test`. The operation must be GET on `/api*` or POST on `/data`. The JWT issuer must be `https://prodissuer.mycompany.com`. With this as the only applicable ALLOW policy in `prod`, other requests fail.
 
-### Два подхода к дизайну политик
+### Two approaches to policy design
 
-- **"Allow-nothing" policy** — запретить всё в namespace по умолчанию (базовая ALLOW-политика без правил = deny all), затем явно разрешать нужное
-- **"Allow-all" + DENY policies** — начать с разрешения всего, затем писать явные DENY-правила для запрещённого
+- **Allow nothing by default**. Begin with an ALLOW policy with no rules and explicitly permit the operations that are needed.
+- **Allow all with DENY policies**. Start permissively and add explicit DENY rules for forbidden operations.
 
 ## Lab Exercise
-**Lab 8. Using PeerAuthentication and AuthorizationPolicy** — PDF-задание на портале.
+**Lab 8. Using PeerAuthentication and AuthorizationPolicy** is a PDF exercise on the course portal.
 
 ## Chapter Summary
-После главы нужно уметь:
+You should now be able to
 
-- Описывать управление сертификатами и то, как Istio решает эти проблемы
-- Реализовывать mTLS для безопасной коммуникации сервисов
-- Использовать `PeerAuthentication`, `RequestAuthentication`, `AuthorizationPolicy` для контроля authN/authZ
-- Понимать, как Istio использует SPIFFE
+- describe certificate management challenges and Istio's approach
+- implement mutual authentication between services
+- use `PeerAuthentication`, `RequestAuthentication` and `AuthorizationPolicy`
+- explain how Istio represents SPIFFE identities.
 
 ## Knowledge Check
-Необязательный квиз для самопроверки — пройти интерактивно на портале.
+Complete the optional knowledge check independently on the course portal.

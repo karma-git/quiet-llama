@@ -25,48 +25,13 @@ spec:
   selector:
     {{- include "app.selectorLabels" . | nindent 4 }}
   ports:
-    {{- if include "app.portEnabled" (dict "root" . "name" "http") }}
-    - name: http
-      port: {{ .Values.ports.http.port }}
-      targetPort: http
-      protocol: TCP
-      appProtocol: {{ default "http" .Values.ports.http.appProtocol }}
-    {{- end }}
-    {{- if include "app.portEnabled" (dict "root" . "name" "grpc") }}
-    - name: grpc
-      port: {{ .Values.ports.grpc.port }}
-      targetPort: grpc
-      protocol: TCP
-      appProtocol: {{ default "grpc" .Values.ports.grpc.appProtocol }}
-    {{- end }}
-    {{- if include "app.portEnabled" (dict "root" . "name" "httpInternal") }}
-    - name: http-internal
-      port: {{ .Values.ports.httpInternal.port }}
-      targetPort: http-internal
-      protocol: TCP
-      appProtocol: {{ default "http" .Values.ports.httpInternal.appProtocol }}
-    {{- end }}
-    {{- if include "app.portEnabled" (dict "root" . "name" "mcp") }}
-    - name: mcp
-      port: {{ .Values.ports.mcp.port }}
-      targetPort: mcp
-      protocol: TCP
-      appProtocol: {{ default "http" .Values.ports.mcp.appProtocol }}
-    {{- end }}
-    {{- if include "app.portEnabled" (dict "root" . "name" "admin") }}
-    - name: admin
-      port: {{ .Values.ports.admin.port }}
-      targetPort: admin
-      protocol: TCP
-      appProtocol: {{ default "http" .Values.ports.admin.appProtocol }}
-    {{- end }}
-    {{- range .Values.ports.extra }}
-    - name: {{ .name }}
+    {{- range (include "app.listeners" . | fromJsonArray) }}
+    - name: {{ .name | quote }}
       port: {{ .port }}
-      targetPort: {{ .name }}
+      targetPort: {{ .name | quote }}
       protocol: {{ default "TCP" .protocol }}
       {{- if .appProtocol }}
-      appProtocol: {{ .appProtocol }}
+      appProtocol: {{ .appProtocol | quote }}
       {{- end }}
     {{- end }}
 {{- end }}

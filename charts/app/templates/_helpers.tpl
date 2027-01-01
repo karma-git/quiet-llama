@@ -41,7 +41,7 @@ Common labels (including optional Backstage kubernetes-id).
 helm.sh/chart: {{ include "app.chart" . }}
 {{ include "app.selectorLabels" . }}
 {{- if .Values.image.tag }}
-app.kubernetes.io/version: {{ .Values.image.tag | quote }}
+app.kubernetes.io/version: {{ .Values.image.tag | trunc 63 | trimAll "._-" | quote }}
 {{- else if .Values.image.digest }}
 app.kubernetes.io/version: {{ .Values.image.digest | trimPrefix "sha256:" | trunc 12 | quote }}
 {{- end }}
@@ -90,18 +90,36 @@ Accepts a dict with {root, name}.
 {{- $spec := index .root.Values.ports .name -}}
 {{- if kindIs "bool" $spec.enabled -}}
   {{- if $spec.enabled -}}true{{- end -}}
-{{- else if and .root.Values.appkitDefaults (ne .name "mcp") -}}
-  true
+{{- else if .root.Values.appkitDefaults -}}
+  {{- $routes := .root.Values.routes -}}
+  {{- $requested := dict
+      "http" (or $routes.public.enabled $routes.ingress.enabled)
+      "httpInternal" $routes.internal.enabled
+      "grpc" $routes.grpc.enabled
+      "admin" .root.Values.metrics.enabled -}}
+  {{- if index $requested .name -}}true{{- end -}}
 {{- end -}}
 {{- end -}}
 
-{{/*
-Whether at least one container/service port is enabled (standard or extra).
-*/}}
-{{- define "app.hasAnyPort" -}}
-{{- if or (include "app.portEnabled" (dict "root" . "name" "http")) (include "app.portEnabled" (dict "root" . "name" "grpc")) (include "app.portEnabled" (dict "root" . "name" "httpInternal")) (include "app.portEnabled" (dict "root" . "name" "mcp")) (include "app.portEnabled" (dict "root" . "name" "admin")) (gt (len .Values.ports.extra) 0) -}}
-true
+{{- define "app.portEnv" -}}
+{"http":"HTTP_PORT","grpc":"GRPC_PORT","httpInternal":"HTTP_INTERNAL_PORT","mcp":"MCP_PORT","admin":"ADMIN_PORT"}
 {{- end -}}
+
+{{/* One ordered list for container ports, Service targets, AppKit env and validation. */}}
+{{- define "app.listeners" -}}
+{{- $listeners := list -}}
+{{- $env := include "app.portEnv" . | fromJson -}}
+{{- range $name := list "http" "grpc" "httpInternal" "mcp" "admin" -}}
+  {{- if include "app.portEnabled" (dict "root" $ "name" $name) -}}
+    {{- $spec := index $.Values.ports $name -}}
+    {{- $listeners = append $listeners (dict "name" (kebabcase $name) "port" $spec.port "appProtocol" $spec.appProtocol "env" (index $env $name)) -}}
+  {{- end -}}
+{{- end -}}
+{{- concat $listeners .Values.ports.extra | toJson -}}
+{{- end -}}
+
+{{- define "app.hasAnyPort" -}}
+{{- if (include "app.listeners" . | fromJsonArray) -}}true{{- end -}}
 {{- end -}}
 
 {{/*
@@ -112,7 +130,7 @@ Accepts a dict with {root, name}.
 {{- $spec := index .root.Values.probes .name -}}
 {{- if kindIs "bool" $spec.enabled -}}
   {{- if $spec.enabled -}}true{{- end -}}
-{{- else if .root.Values.appkitDefaults -}}
+{{- else if and .root.Values.appkitDefaults (include "app.portEnabled" (dict "root" .root "name" "admin")) -}}
   true
 {{- end -}}
 {{- end -}}
@@ -169,21 +187,13 @@ Accepts either the chart root or a dict with {root, secretFiles}.
   {{- else if $root.Values.image.digest }}
     {{- $_ := set $envMap "SERVICE_VERSION" ($root.Values.image.digest | toString) -}}
   {{- end }}
-  {{- if include "app.portEnabled" (dict "root" $root "name" "http") }}
-    {{- $_ := set $envMap "HTTP_PORT" ($root.Values.ports.http.port | toString) -}}
-  {{- end }}
-  {{- if include "app.portEnabled" (dict "root" $root "name" "grpc") }}
-    {{- $_ := set $envMap "GRPC_PORT" ($root.Values.ports.grpc.port | toString) -}}
-  {{- end }}
-  {{- if include "app.portEnabled" (dict "root" $root "name" "httpInternal") }}
-    {{- $_ := set $envMap "HTTP_INTERNAL_PORT" ($root.Values.ports.httpInternal.port | toString) -}}
-  {{- end }}
-  {{- if include "app.portEnabled" (dict "root" $root "name" "mcp") }}
-    {{- $_ := set $envMap "MCP_ENABLED" "true" -}}
-    {{- $_ := set $envMap "MCP_PORT" ($root.Values.ports.mcp.port | toString) -}}
-  {{- end }}
-  {{- if include "app.portEnabled" (dict "root" $root "name" "admin") }}
-    {{- $_ := set $envMap "ADMIN_PORT" ($root.Values.ports.admin.port | toString) -}}
+  {{- if or (not (hasKey . "includePorts")) .includePorts }}
+    {{- range (include "app.listeners" $root | fromJsonArray) }}
+      {{- if .env }}
+        {{- $_ := set $envMap .env (.port | toString) -}}
+        {{- if eq .name "mcp" }}{{- $_ := set $envMap "MCP_ENABLED" "true" -}}{{- end }}
+      {{- end }}
+    {{- end }}
   {{- end }}
   {{- if $root.Values.lifecycle.shutdownTimeout }}
     {{- $_ := set $envMap "SHUTDOWN_TIMEOUT" ($root.Values.lifecycle.shutdownTimeout | toString) -}}
@@ -206,7 +216,7 @@ Accepts either the chart root or a dict with {root, secretFiles}.
   {{- $_ := set $envMap $k ($v | toString) -}}
 {{- end }}
 {{- range $k := keys $envMap | sortAlpha }}
-- name: {{ $k }}
+- name: {{ $k | quote }}
   value: {{ index $envMap $k | quote }}
 {{- end }}
 {{- end -}}
@@ -256,7 +266,7 @@ Accepts either the chart root or a dict with {root, secretFiles}.
 {{- end -}}
 {{- $secretNames := include "app.secretFileSecretNames" (dict "secretFiles" $secretFiles) | fromJsonArray -}}
 {{- range $secretNames }}
-- name: secret-{{ . | lower | replace "_" "-" | trunc 56 | trimSuffix "-" }}
+- name: secret-{{ . | sha256sum | trunc 16 }}
   mountPath: {{ printf "/var/run/secrets/app/%s" . | quote }}
   readOnly: true
 {{- end }}
@@ -288,10 +298,10 @@ Accepts either the chart root or a dict with {root, secretFiles}.
 {{- end }}
 {{- $secretNames := include "app.secretFileSecretNames" (dict "secretFiles" $secretFiles) | fromJsonArray -}}
 {{- range $secretNames }}
-- name: secret-{{ . | lower | replace "_" "-" | trunc 56 | trimSuffix "-" }}
+- name: secret-{{ . | sha256sum | trunc 16 }}
   secret:
-    secretName: {{ . }}
-    defaultMode: 0400
+    secretName: {{ . | quote }}
+    defaultMode: 0440
     items:
     {{- $secret := . }}
     {{- $keys := dict }}
@@ -314,4 +324,17 @@ Accepts either the chart root or a dict with {root, secretFiles}.
 {{/* Both the router and NetworkPolicy must address the same port. */}}
 {{- define "app.routePorts" -}}
 {"public":"http","internal":"httpInternal","grpc":"grpc","mcp":"mcp"}
+{{- end -}}
+
+{{/* A deliberately small subset of Go durations for comparable shutdown budgets. */}}
+{{- define "app.seconds" -}}
+{{- $duration := toString . -}}
+{{- if not (regexMatch "^([0-9]{1,8}([.][0-9]{1,3})?(ms|s|m)|0)$" $duration) -}}
+  {{- fail "shutdown durations must be non-negative ms, s or m values (e.g. 500ms, 1.5s, 1m)" -}}
+{{- end -}}
+{{- $number := regexFind "^[0-9.]+" $duration | float64 -}}
+{{- if hasSuffix "ms" $duration -}}{{ divf $number 1000 }}
+{{- else if hasSuffix "m" $duration -}}{{ mulf $number 60 }}
+{{- else -}}{{ $number }}
+{{- end -}}
 {{- end -}}

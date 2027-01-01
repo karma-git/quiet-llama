@@ -88,40 +88,15 @@ securityContext:
 {{- end }}
 {{- if and $includePorts (include "app.hasAnyPort" $root) }}
 ports:
-  {{- if include "app.portEnabled" (dict "root" $root "name" "http") }}
-  - name: http
-    containerPort: {{ $root.Values.ports.http.port }}
-    protocol: TCP
-  {{- end }}
-  {{- if include "app.portEnabled" (dict "root" $root "name" "grpc") }}
-  - name: grpc
-    containerPort: {{ $root.Values.ports.grpc.port }}
-    protocol: TCP
-  {{- end }}
-  {{- if include "app.portEnabled" (dict "root" $root "name" "httpInternal") }}
-  - name: http-internal
-    containerPort: {{ $root.Values.ports.httpInternal.port }}
-    protocol: TCP
-  {{- end }}
-  {{- if include "app.portEnabled" (dict "root" $root "name" "mcp") }}
-  - name: mcp
-    containerPort: {{ $root.Values.ports.mcp.port }}
-    protocol: TCP
-  {{- end }}
-  {{- if include "app.portEnabled" (dict "root" $root "name" "admin") }}
-  - name: admin
-    containerPort: {{ $root.Values.ports.admin.port }}
-    protocol: TCP
-  {{- end }}
-  {{- range $root.Values.ports.extra }}
-  - name: {{ .name }}
+  {{- range (include "app.listeners" $root | fromJsonArray) }}
+  - name: {{ .name | quote }}
     containerPort: {{ .port }}
     protocol: {{ default "TCP" .protocol }}
   {{- end }}
 {{- end }}
 {{- $secretFiles := $root.Values.secretFiles -}}
 {{- if and (hasKey . "secretFiles") (gt (len .secretFiles) 0) }}{{- $secretFiles = .secretFiles -}}{{- end -}}
-{{- $env := include "app.containerEnv" (dict "root" $root "secretFiles" $secretFiles) | trim }}
+{{- $env := include "app.containerEnv" (dict "root" $root "secretFiles" $secretFiles "includePorts" $includePorts) | trim }}
 {{- if $env }}
 env:
   {{- $env | nindent 2 }}
@@ -220,9 +195,8 @@ serviceAccountName: {{ $saName }}
 automountServiceAccountToken: {{ $root.Values.serviceAccount.automount }}
 {{- if $isJob }}
 restartPolicy: {{ default "Never" .restartPolicy }}
-{{- else }}
-terminationGracePeriodSeconds: {{ $root.Values.lifecycle.terminationGracePeriodSeconds }}
 {{- end }}
+terminationGracePeriodSeconds: {{ $root.Values.lifecycle.terminationGracePeriodSeconds }}
 {{- with $root.Values.imagePullSecrets }}
 imagePullSecrets:
   {{- toYaml . | nindent 2 }}

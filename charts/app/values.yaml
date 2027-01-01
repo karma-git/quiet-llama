@@ -53,10 +53,9 @@ command: []
 # Set [] explicitly to omit args even when appkitDefaults=true.
 args: null
 
-# 5-port North-South / East-West contract.
-# When enabled is null/omitted: http, grpc, httpInternal, and admin default to true when appkitDefaults=true
-# (mcp is always opt-in and defaults to false); all default ports are disabled when appkitDefaults=false
-# unless explicitly set to enabled: true.
+# Declare only listeners registered by the binary. Image-only installs open no ports.
+# With appkitDefaults, null infers http/grpc/httpInternal from their routes and
+# admin from metrics.enabled. Explicit false always wins. MCP requires true.
 ports:
   http:
     enabled: null
@@ -88,7 +87,7 @@ service:
   clusterIP: ""
   annotations: {}
 
-# When enabled is null/omitted, probes default to true when appkitDefaults=true and false when appkitDefaults=false.
+# Null enables probes only for AppKit workloads with an admin listener.
 probes:
   liveness:
     enabled: null
@@ -115,6 +114,7 @@ probes:
     timeoutSeconds: 2
     failureThreshold: 30
 
+# Delay is part of timeout. Leave extra Kubernetes grace for termination.
 lifecycle:
   terminationGracePeriodSeconds: 30
   shutdownTimeout: "25s"
@@ -138,9 +138,11 @@ migration:
   enabled: false
   # Hook annotation style: helm (default, works with Helm and Argo CD) | argocd | none
   hook: helm
-  # Optional dedicated ServiceAccount for migrations (separates DDL privileges from runtime pods).
+  # Pre-existing ServiceAccount. Empty uses the namespace default, without a token.
   serviceAccountName: ""
-  # Optional dedicated secretFiles for migrations; when empty, inherits top-level secretFiles.
+  # Isolated from the workload env, envFrom and extra mounts.
+  env: {}
+  # Only these files are mounted. Hook Secrets must exist before install/upgrade.
   secretFiles: []
   # Empty uses the image ENTRYPOINT, independently of the workload command.
   command: []
@@ -157,6 +159,7 @@ migration:
 # Each route targets its dedicated service port.
 routes:
   # Each enabled route uses Traefik unless it supplies an explicit gatewayRef.
+  # For private Traefik routes supply dedicated internal entryPoints.
   # Optional namespace-local TLS Secret fallback for Traefik routes with tls enabled.
   tlsSecretName: ""
   public:
@@ -173,8 +176,6 @@ routes:
   grpc:
     enabled: false
     hostnames: []
-    entryPoints:
-      - websecure
     tls: true
     tlsSecretName: ""
     middlewares: []
@@ -184,8 +185,6 @@ routes:
     hostnames: []
     pathPrefix: /
     pathType: PathPrefix
-    entryPoints:
-      - websecure
     tls: true
     tlsSecretName: ""
     middlewares: []
@@ -195,8 +194,6 @@ routes:
     hostnames: []
     pathPrefix: /mcp
     pathType: PathPrefix
-    entryPoints:
-      - websecure
     tls: true
     tlsSecretName: ""
     middlewares: []
@@ -226,6 +223,7 @@ networkPolicy:
   allowAmbientHbone: false
   allowIstiod: false
   monitoringNamespace: monitoring
+  monitoringPodLabels: {}
   traefik:
     namespace: traefik
     # When null/omitted, defaults to {app.kubernetes.io/name: traefik}. Set {} to match all pods in the namespace.

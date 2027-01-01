@@ -203,6 +203,40 @@ class AppChartTests(unittest.TestCase):
                 "podSelector": {"matchLabels": labels},
             })
 
+    def test_monitoring_namespace_stays_a_string_for_metrics_and_otlp(self):
+        docs = helm_template("web", {
+            "image": {"repository": "example/demo", "tag": "v1"},
+            "metrics": {"enabled": True},
+            "otel": {"endpoint": "collector.true:4317"},
+            "networkPolicy": {"monitoringNamespace": "true"},
+        })
+        policy = by_kind(docs, "NetworkPolicy")[0]["spec"]
+        for direction, peer, port in [("ingress", "from", 9090), ("egress", "to", 4317)]:
+            with self.subTest(direction=direction):
+                rule = next(r for r in policy[direction] if r["ports"][0]["port"] == port)
+                labels = rule[peer][0]["namespaceSelector"]["matchLabels"]
+                self.assertEqual(labels["kubernetes.io/metadata.name"], "true")
+
+    def test_traefik_public_entrypoints_after_helm_merge(self):
+        image = {"repository": "example/demo", "tag": "v1"}
+        public = {"enabled": True, "hostnames": ["web.example.org"]}
+        internal = {"enabled": True, "hostnames": ["internal.example.org"], "entryPoints": ["private"]}
+        docs = helm_template("web", {"image": image, "routes": {"public": public, "internal": internal}})
+        entrypoints = {r["metadata"]["name"]: r["spec"]["entryPoints"] for r in by_kind(docs, "IngressRoute")}
+        self.assertEqual(entrypoints, {"web-public": ["websecure"], "web-internal": ["private"]})
+
+        # Helm removes the default key on a null override, bypassing schema minItems.
+        for points, private_routes, expected in [
+            (None, {}, "entryPoints"),
+            (None, {"internal": internal}, "entryPoints"),
+            ([], {"internal": internal}, "entryPoints"),
+            (["websecure", "private"], {"internal": internal}, "must not share"),
+        ]:
+            with self.subTest(points=points, private_routes=private_routes):
+                routes = {"public": {**public, "entryPoints": points}, **private_routes}
+                err = helm_template("web", {"image": image, "routes": routes}, expect_error=True)
+                self.assertIn(expected, err)
+
     def test_endpoint_and_exposure_guardrails(self):
         route = {"enabled": True, "hostnames": ["web.example.org"]}
         ingress = {"enabled": True, "hosts": [{"host": "web.example.org", "paths": [{"path": "/"}]}]}
@@ -914,10 +948,6 @@ class AppChartTests(unittest.TestCase):
             ({"tlsSecretNam": "x"}, "tlsSecretNam"),
             ({"internal": {"enabled": True}}, "hostnames"),
             ({"internal": {"enabled": True, "entryPoints": ["private"], "hostnames": ["x`) || Path(`/"]}}, "hostnames"),
-            (
-                {"public": {"enabled": True, "hostnames": ["a.example.org"], "entryPoints": []}},
-                "entryPoints",
-            ),
             (
                 {
                     "public": {

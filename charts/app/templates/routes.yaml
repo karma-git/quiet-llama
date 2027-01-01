@@ -52,12 +52,12 @@ spec:
       {{- end }}
   {{- else }}
   {{- if not $route.hostnames }}{{ fail (printf "routes.%s.hostnames required for Traefik" $name) }}{{ end }}
-  {{- if ne $name "public" }}
-    {{- if not $route.entryPoints }}{{ fail (printf "routes.%s requires private Traefik entryPoints" $name) }}{{ end }}
-    {{- if and $public.enabled (not $public.gatewayRef) }}
-      {{- range $route.entryPoints }}
-        {{- if has . $public.entryPoints }}{{ fail "public and private Traefik routes must not share entryPoints" }}{{ end }}
-      {{- end }}
+  {{- if not $route.entryPoints }}
+    {{- fail (printf "routes.%s requires %s Traefik entryPoints" $name (ternary "public" "private" (eq $name "public"))) }}
+  {{- end }}
+  {{- if and (ne $name "public") $public.enabled (not $public.gatewayRef) }}
+    {{- range $route.entryPoints }}
+      {{- if has . $public.entryPoints }}{{ fail "public and private Traefik routes must not share entryPoints" }}{{ end }}
     {{- end }}
   {{- end }}
   entryPoints: {{ $route.entryPoints | toJson }}

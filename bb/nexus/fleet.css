@@ -1,0 +1,71 @@
+@import "./assets/night-city.css";
+.nexus { height:100%; overflow:auto; padding:clamp(16px,4vw,48px); background:#080f1c; color:#c2d1df; font-family:var(--font-sans); color-scheme:dark; }
+.nexus header { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:1rem; border-bottom:1px solid #33425a; padding-bottom:1rem; }
+.nexus header small,.nexus-meta,.nexus-state,.nexus h2 span,.nexus a small { font:12px/1.5 var(--font-mono); }
+.nexus header small { color:#78dae6; letter-spacing:.25em; }
+.nexus h1 { font-size:clamp(28px,5vw,46px); line-height:1.15; letter-spacing:-.04em; font-weight:550; }
+.nexus details { color:#b5c5d6; font-size:14px; }
+.nexus summary,.nexus label { cursor:pointer; padding:5px; }
+.nexus label { display:block; }
+.nexus h2 { margin:28px 0 12px; font-size:18px; overflow-wrap:anywhere; }
+.nexus h2 span { color:#ae9edb; margin-left:.5em; }
+.nexus-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,255px),1fr)); gap:12px; }
+.nexus a { --signal:#adbac9; display:grid; align-content:start; gap:9px; text-decoration:none; padding:18px; border:1px solid #33455b; background:#101e30; border-radius:12px; overflow-wrap:anywhere; }
+.nexus a:focus-visible,.nexus a:hover { outline:2px solid #8ccedb; outline-offset:1px; }
+.nexus[data-glass=true] { background:radial-gradient(ellipse at 90% 0%,#251e40,transparent 58%),#080f1c; }
+.nexus[data-glass=true] a { background:#152338aa; backdrop-filter:blur(8px); }
+.nexus[data-glow=true] a { box-shadow:inset 0 1px 0 #92c3ff15,0 1px 12px #61cfff0c; }
+.nexus-meta { display:flex; align-items:center; gap:8px; color:#b6a7dc; }
+.nexus-meta svg,.nexus-meta img { width:18px; height:18px; }
+.nexus a[data-status="Running"] { --signal:#68e0ea; }
+.nexus a[data-status="Waiting for input"] { --signal:#f4c27a; }
+.nexus a[data-status="Failed"] { --signal:#ffa2ad; }
+.nexus a[data-status="Completed"] { --signal:#91debb; }
+.nexus-state { color:var(--signal); }
+.nexus-state::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:7px; background:currentColor; }
+@media (prefers-reduced-motion:no-preference) {
+  .nexus[data-motion=true] a[data-status="Running"] .nexus-state::before { animation:nexus-pulse 2.4s ease-in-out infinite alternate; }
+}
+@keyframes nexus-pulse { to { opacity:.45; } }
+
+.nexus[data-city=true] {
+  background-image: linear-gradient(90deg, #080f1cdd, #080f1c60 68%, #080f1c95),
+    linear-gradient(0deg,#080f1c99,transparent 70%), var(--nexus-city);
+  background-position: center;
+  background-size: cover;
+}
+.nexus[data-city=true] header { min-height:160px; align-items:center; }
+.nexus header details { margin-inline-start:auto; background:#0c1625ef; border:1px solid #35495c; padding:2px 6px; border-radius:5px; }
+.nexus-implants { display:grid; gap:4px; padding:6px; border-inline-start:2px solid #61d7df; background:#0b1725dc; }
+.nexus-implants svg { width:32px; height:32px; stroke:#7bdded; stroke-width:1.55; stroke-linejoin:round; fill:none; }
+.nexus-implants svg:nth-child(2) { stroke:#bc9ef4; }
+.nexus[data-glow=true] .nexus-implants svg { filter:drop-shadow(0 0 3px #57adcb60); }
+.nexus[data-city=true] h2 { width:fit-content; max-width:100%; padding:2px 8px; background:#0b1524e8; }
+@media (max-width:560px) {
+  .nexus header { gap:8px; }
+  .nexus-implants svg { width:23px; height:23px; }
+  .nexus[data-city=true] header { min-height:112px; }
+}
+
+.nexus-thread-banner {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:6px 12px;
+  min-height:48px;
+  background-color:#0b1524;
+  border-bottom:1px solid #35495c;
+}
+.nexus-thread-banner[data-city=true] {
+  background-image:linear-gradient(90deg,#080f1c99,transparent 58%,#080f1c66),var(--nexus-city);
+  background-size:cover;
+  background-position:center 55%;
+}
+.nexus-thread-banner .nexus-implants { display:flex; gap:6px; padding:2px 6px; }
+.nexus-thread-banner .nexus-implants svg { width:27px; height:27px; }
+.nexus-thread-banner[data-glow=true] svg { filter:drop-shadow(0 0 3px #57adcb60); }
+.nexus-thread-banner a { margin-left:auto; background:#0b1524ed; padding:4px 8px; color:#b8ebf3; font:12px/1.5 var(--font-mono); border-radius:4px; }
+.nexus-thread-banner { gap:8px; }
+.nexus form { margin:.5em; padding-bottom:.5em; border-bottom:1px solid #35495c; }
+.nexus form input, .nexus form button { border:1px solid currentColor; border-radius:4px; padding:2px 6px; }
+.nexus form input[type=text], .nexus form input:not([type]) { max-width:9em; }

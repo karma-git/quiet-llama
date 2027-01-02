@@ -8,6 +8,12 @@ Each component has its own version and tag prefix. Choose a tag that runs only t
 | `headlamp/traefik` | `headlamp-traefik-plugin-vX.Y.Z` | [v0.1.1](https://github.com/karma-git/quiet-llama/releases/tag/headlamp-traefik-plugin-v0.1.1) |
 | `charts/app` | `helm-app-vX.Y.Z` | Pending |
 | `charts/extra` | `helm-extra-vX.Y.Z` | [0.1.2](https://github.com/karma-git/quiet-llama/tree/helm-extra-v0.1.2/charts/extra) |
+| `bb/nexus` | `nexus/vX.Y.Z` | Pending |
+| `bb/nexus-usage` | `nexus-usage/vX.Y.Z` | Pending |
+
+## BB
+
+Each plugin has its own `package.json` and lockfile. Run `npm version X.Y.Z --no-git-tag-version` in the plugin directory and include both files in the PR. After merge, tag the verified commit with `nexus/vX.Y.Z` or `nexus-usage/vX.Y.Z`. To install from Git, pass the plugin name with `--plugin` and specify the full tag or branch after `@`. The collection index is in `.bb/plugins.json`.
 
 ## Headlamp
 

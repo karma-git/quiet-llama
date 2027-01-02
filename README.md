@@ -6,6 +6,8 @@ Quiet Llama brings together Kubernetes tools, desktop automation and hands-on Is
 
 | Component | What you can do |
 | --- | --- |
+| [BB Nexus](bb/nexus/README.md) | Group agent threads by project and customize the BB theme. |
+| [BB Nexus Usage](bb/nexus-usage/README.md) | View token history and thread stats with any BB theme. |
 | [Headlamp Node Overview](headlamp/node-overview/README.md) | Map pods to nodes, compare resource usage and filter by namespace. |
 | [Headlamp Traefik](headlamp/traefik/README.md) | Trace requests to routes and inspect traffic metrics. |
 | [Helm App](charts/app/README.md) | Deploy single-process services with appkit defaults, Traefik/Gateway API routes, PreSync migrations, and Sealed Secrets. |
